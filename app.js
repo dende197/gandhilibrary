@@ -5,6 +5,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const COLORS = { giallo:'#ffd83d', verde:'#5fd67f', blu:'#69b6ff', rosa:'#ff8fb4' };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* ---------------- IndexedDB ---------------- */
 const DB = (() => {
@@ -15,12 +16,8 @@ const DB = (() => {
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath:'id' });
-      if (!d.objectStoreNames.contains('marks')) {
-        d.createObjectStore('marks', { keyPath:'id' }).createIndex('book', 'book');
-      }
-      if (!d.objectStoreNames.contains('ink')) {
-        d.createObjectStore('ink', { keyPath:'id' }).createIndex('book', 'book');
-      }
+      if (!d.objectStoreNames.contains('marks')) d.createObjectStore('marks', { keyPath:'id' }).createIndex('book', 'book');
+      if (!d.objectStoreNames.contains('ink')) d.createObjectStore('ink', { keyPath:'id' }).createIndex('book', 'book');
     };
     r.onsuccess = () => { db = r.result; res(db); };
     r.onerror = () => rej(r.error);
@@ -37,9 +34,7 @@ const DB = (() => {
       return wrap(s.index('book').getAll(id));
     },
     async delBook(id){
-      for (const store of ['marks','ink']){
-        for (const row of await DB.byBook(id, store)) await DB.del(store, row.id);
-      }
+      for (const store of ['marks','ink']) for (const row of await DB.byBook(id, store)) await DB.del(store, row.id);
       await DB.del('books', id);
     }
   };
@@ -57,7 +52,7 @@ const show = screen => {
 };
 
 /* ---------------- Libreria ---------------- */
-let books = [], sort = 'recent';
+let books = [], sort = 'recent', sheetBook = null;
 
 async function loadLibrary(){
   books = await DB.all('books');
@@ -105,28 +100,38 @@ function renderGrid(){
     sub.textContent = b.pages ? `${b.page || 1} di ${b.pages}` : 'PDF';
     card.append(cover, h, sub);
     card.onclick = () => openBook(b.id);
-    card.oncontextmenu = e => { e.preventDefault(); bookMenu(b); };
-    let lp; // long press su iPad
-    card.addEventListener('touchstart', () => { lp = setTimeout(() => bookMenu(b), 550); }, {passive:true});
+    card.oncontextmenu = e => { e.preventDefault(); openBookSheet(b); };
+    let lp;
+    card.addEventListener('touchstart', () => { lp = setTimeout(() => openBookSheet(b), 550); }, {passive:true});
     ['touchend','touchmove','touchcancel'].forEach(ev =>
       card.addEventListener(ev, () => clearTimeout(lp), {passive:true}));
     grid.appendChild(card);
   }
 }
 
-async function bookMenu(b){
-  const a = prompt(`"${b.title}"\n\nScrivi un nuovo titolo, oppure ELIMINA per rimuovere il libro.`, b.title);
-  if (a === null) return;
-  if (a.trim().toUpperCase() === 'ELIMINA'){
-    await DB.delBook(b.id);
-    toast('Libro eliminato');
-  } else if (a.trim()){
-    b.title = a.trim();
-    await DB.put('books', b);
-    toast('Titolo aggiornato');
-  }
-  loadLibrary();
+function openBookSheet(b){
+  sheetBook = b;
+  $('#as-title').textContent = b.title;
+  $('#book-sheet').classList.add('is-on');
 }
+$('#as-cancel').onclick = () => $('#book-sheet').classList.remove('is-on');
+$('#as-rename').onclick = async () => {
+  const b = sheetBook; $('#book-sheet').classList.remove('is-on');
+  const t = prompt('Nuovo titolo', b.title);
+  if (t && t.trim()){
+    b.title = t.trim();
+    await DB.put('books', b);
+    if (R.book && R.book.id === b.id) $('#r-title').textContent = b.title;
+    loadLibrary();
+  }
+};
+$('#as-delete').onclick = async () => {
+  const b = sheetBook; $('#book-sheet').classList.remove('is-on');
+  await DB.delBook(b.id);
+  toast('Libro eliminato');
+  if (R.book && R.book.id === b.id) show('library');
+  loadLibrary();
+};
 
 async function addFiles(files){
   for (const f of files){
@@ -157,14 +162,22 @@ async function makeCover(doc){
 }
 
 /* ---------------- Lettore ---------------- */
-const R = { book:null, doc:null, page:1, zoom:1, marks:[], ink:[], task:null, pending:null,
+const SLOTS = [...document.querySelectorAll('#spread .page-wrap')].map(wrap => ({
+  wrap, canvas: wrap.querySelector('.canvas'), text: wrap.querySelector('.text-layer'),
+  mark: wrap.querySelector('.mark-layer'), ink: wrap.querySelector('.ink-layer'),
+  page: 0, task: null
+}));
+
+const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[], pending:null,
             tool:'testo', color:'giallo', size:1, pencilOnly:true, undo:[] };
 
 async function openBook(id){
   const b = await DB.get('books', id);
   if (!b) return;
-  R.book = b; R.page = b.page || 1; R.zoom = 1;
+  R.book = b; R.page = b.page || 1; R.zoom = 1; R.spread = false;
   $('#r-title').textContent = b.title;
+  $('#btn-spread').classList.remove('is-on');
+  setTool('testo'); $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('reader');
   const buf = await b.file.arrayBuffer();
   R.doc = await pdfjsLib.getDocument({ data: buf }).promise;
@@ -172,71 +185,101 @@ async function openBook(id){
   R.marks = await DB.byBook(id);
   R.ink = await DB.byBook(id, 'ink');
   R.undo = [];
-  $('#slider').max = R.doc.numPages;
-  await renderPage(R.page);
+  await renderSpread(R.page);
   b.opened = Date.now(); await DB.put('books', b);
 }
 
-async function renderPage(n){
-  n = Math.min(Math.max(1, n), R.doc.numPages);
-  R.page = n;
-  if (R.task) { try { R.task.cancel(); } catch {} }
-  const page = await R.doc.getPage(n);
-  const stage = $('#stage');
-  const base = page.getViewport({ scale: 1 });
-  const fit = (stage.clientWidth - 24) / base.width;
-  const scale = Math.max(0.25, fit * R.zoom);
-  const vp = page.getViewport({ scale });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+function computePages(n){
+  const total = R.doc.numPages;
+  if (!R.spread || n === 1) return [n, null];
+  const left = n % 2 === 0 ? n : n - 1;
+  const right = left + 1 <= total ? left + 1 : null;
+  return [left, right];
+}
 
-  const canvas = $('#canvas'), wrap = $('#page-wrap');
-  canvas.width = Math.floor(vp.width * dpr);
-  canvas.height = Math.floor(vp.height * dpr);
-  canvas.style.width = Math.floor(vp.width) + 'px';
-  canvas.style.height = Math.floor(vp.height) + 'px';
-  wrap.style.width = Math.floor(vp.width) + 'px';
-  wrap.style.height = Math.floor(vp.height) + 'px';
+async function renderSpread(n){
+  const total = R.doc.numPages;
+  n = clamp(n, 1, total);
+  const pages = computePages(n);
+  R.page = pages[0];
+  const twoUp = pages[1] != null;
 
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  R.task = page.render({ canvasContext: ctx, viewport: vp });
-  await R.task.promise.catch(() => {});
+  await Promise.all(SLOTS.map((slot, i) => renderSlot(slot, pages[i] ?? null, twoUp)));
 
-  const tl = $('#text-layer');
-  tl.innerHTML = '';
-  tl.style.width = canvas.style.width; tl.style.height = canvas.style.height;
-  const tc = await page.getTextContent();
-  await pdfjsLib.renderTextLayer({ textContent: tc, container: tl, viewport: vp, textDivs: [] }).promise;
+  const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
+  $('#page-badge').textContent = `${label} di ${total}`;
+  $('#pp-slider').max = total;
+  $('#pp-slider').value = pages[0];
+  $('#pp-prev').disabled = pages[0] === 1;
+  $('#pp-next').disabled = (pages[1] || pages[0]) === total;
 
-  const svg = $('#ink-layer');
-  svg.setAttribute('width', Math.floor(vp.width));
-  svg.setAttribute('height', Math.floor(vp.height));
-  svg.setAttribute('viewBox', `0 0 ${Math.floor(vp.width)} ${Math.floor(vp.height)}`);
-
-  drawMarks();
-  drawInk();
-  $('#slider').value = n;
-  $('#pageno').textContent = `${n} / ${R.doc.numPages}`;
-  $('#btn-prev').disabled = n === 1;
-  $('#btn-next').disabled = n === R.doc.numPages;
-  stage.scrollTop = 0;
-
+  $('#stage').scrollTop = 0;
   R.book.page = n;
   DB.put('books', R.book);
 }
 
+async function renderSlot(slot, pageNum, twoUp){
+  if (slot.task) { try { slot.task.cancel(); } catch {} }
+  if (!pageNum){ slot.wrap.style.display = 'none'; slot.page = 0; return; }
+  slot.wrap.style.display = '';
+
+  const page = await R.doc.getPage(pageNum);
+  const base = page.getViewport({ scale: 1 });
+  const gap = twoUp ? 18 : 0;
+  const avail = ($('#stage').clientWidth - 32 - gap) / (twoUp ? 2 : 1);
+  const fit = avail / base.width;
+  const scale = Math.max(0.2, fit * R.zoom);
+  const vp = page.getViewport({ scale });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  slot.canvas.width = Math.floor(vp.width * dpr);
+  slot.canvas.height = Math.floor(vp.height * dpr);
+  slot.canvas.style.width = Math.floor(vp.width) + 'px';
+  slot.canvas.style.height = Math.floor(vp.height) + 'px';
+  slot.wrap.style.width = Math.floor(vp.width) + 'px';
+  slot.wrap.style.height = Math.floor(vp.height) + 'px';
+
+  const ctx = slot.canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  slot.task = page.render({ canvasContext: ctx, viewport: vp });
+  await slot.task.promise.catch(() => {});
+
+  slot.text.innerHTML = '';
+  slot.text.style.width = slot.canvas.style.width;
+  slot.text.style.height = slot.canvas.style.height;
+  const tc = await page.getTextContent();
+  await pdfjsLib.renderTextLayer({ textContent: tc, container: slot.text, viewport: vp, textDivs: [] }).promise;
+
+  slot.ink.setAttribute('width', Math.floor(vp.width));
+  slot.ink.setAttribute('height', Math.floor(vp.height));
+  slot.ink.setAttribute('viewBox', `0 0 ${Math.floor(vp.width)} ${Math.floor(vp.height)}`);
+
+  slot.page = pageNum;
+  drawMarksFor(slot);
+  drawInkFor(slot);
+}
+
+function stepPage(dir){
+  if (!R.spread){ renderSpread(R.page + dir); return; }
+  const [l, r] = computePages(R.page);
+  if (dir > 0) renderSpread((r || l) + 1);
+  else renderSpread(l > 2 ? l - 2 : 1);
+}
+
+function findSlot(page){ return SLOTS.find(s => s.page === page); }
+function findSlotFromNode(node){ return SLOTS.find(s => s.wrap.contains(node)); }
+
 /* --------- evidenziazioni --------- */
-function drawMarks(){
-  const layer = $('#mark-layer');
-  layer.innerHTML = '';
-  for (const m of R.marks.filter(x => x.page === R.page)){
+function drawMarksFor(slot){
+  slot.mark.innerHTML = '';
+  for (const m of R.marks.filter(x => x.page === slot.page)){
     for (const [x, y, w, h] of m.rects){
       const el = document.createElement('div');
       el.className = 'mark' + (m.note ? ' has-note' : '');
       el.style.cssText =
         `left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%;background:${COLORS[m.color]}`;
       el.onclick = e => { e.stopPropagation(); openMarkPop(m, el); };
-      layer.appendChild(el);
+      slot.mark.appendChild(el);
     }
   }
 }
@@ -244,14 +287,14 @@ function drawMarks(){
 function selectionRects(){
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
-  const wrap = $('#page-wrap');
-  if (!wrap.contains(sel.anchorNode)) return null;
-  const box = wrap.getBoundingClientRect();
+  const slot = findSlotFromNode(sel.anchorNode);
+  if (!slot) return null;
+  const box = slot.wrap.getBoundingClientRect();
   const rects = [...sel.getRangeAt(0).getClientRects()]
     .filter(r => r.width > 1 && r.height > 1)
     .map(r => [(r.left-box.left)/box.width, (r.top-box.top)/box.height, r.width/box.width, r.height/box.height]);
   if (!rects.length) return null;
-  return { rects, text: sel.toString().trim(), box, first: sel.getRangeAt(0).getClientRects()[0] };
+  return { rects, text: sel.toString().trim(), first: sel.getRangeAt(0).getClientRects()[0], page: slot.page };
 }
 
 function placePop(pop, rect){
@@ -264,7 +307,7 @@ function placePop(pop, rect){
   pop.style.left = Math.max(8, Math.min(left, st.width - w - 8)) + 'px';
   pop.style.top = top + 'px';
 }
-const hidePops = () => { $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); };
+const hidePops = () => { $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); };
 
 function onSelectionEnd(){
   const s = selectionRects();
@@ -275,11 +318,12 @@ function onSelectionEnd(){
 
 async function saveMark(color, note = ''){
   const s = R.pending; if (!s) return;
-  const m = { id: uid(), book: R.book.id, page: R.page, color, rects: s.rects, text: s.text, note, created: Date.now() };
+  const m = { id: uid(), book: R.book.id, page: s.page, color, rects: s.rects, text: s.text, note, created: Date.now() };
   R.marks.push(m);
   await DB.put('marks', m);
   window.getSelection().removeAllRanges();
-  hidePops(); drawMarks();
+  hidePops();
+  const slot = findSlot(s.page); if (slot) drawMarksFor(slot);
   return m;
 }
 
@@ -291,9 +335,8 @@ function openMarkPop(m, el){
 
 /* --------- inchiostro: Apple Pencil --------- */
 const SVGNS = 'http://www.w3.org/2000/svg';
-const W_HL  = [0.030, 0.048, 0.072];   // spessore evidenziatore, in frazione di larghezza pagina
+const W_HL  = [0.030, 0.048, 0.072];
 const W_PEN = [0.0022, 0.0038, 0.0062];
-const pageBox = () => $('#page-wrap').getBoundingClientRect();
 
 function smoothPath(p){
   if (p.length < 2) return '';
@@ -308,7 +351,6 @@ function smoothPath(p){
 }
 
 function strokeEls(s, box){
-  // coordinate normalizzate -> pixel della pagina corrente
   const px = s.pts.map(([x,y]) => [x*box.width, y*box.height]);
   const base = s.w * box.width;
   const out = [];
@@ -320,7 +362,6 @@ function strokeEls(s, box){
     el.setAttribute('class','hl');
     out.push(el);
   } else {
-    // penna: larghezza variabile con la pressione della Pencil
     for (let i = 0; i < px.length - 1; i += 3){
       const seg = px.slice(i, Math.min(i + 5, px.length));
       if (seg.length < 2) break;
@@ -332,18 +373,16 @@ function strokeEls(s, box){
       out.push(el);
     }
   }
-  out.forEach(el => el.dataset.id = s.id);
   return out;
 }
 
-function drawInk(){
-  const svg = $('#ink-layer'); svg.innerHTML = '';
-  const box = { width: parseFloat(svg.getAttribute('width')), height: parseFloat(svg.getAttribute('height')) };
-  for (const s of R.ink.filter(x => x.page === R.page))
-    for (const el of strokeEls(s, box)) svg.appendChild(el);
+function drawInkFor(slot){
+  slot.ink.innerHTML = '';
+  const box = { width: parseFloat(slot.ink.getAttribute('width')) || 1, height: parseFloat(slot.ink.getAttribute('height')) || 1 };
+  for (const s of R.ink.filter(x => x.page === slot.page))
+    for (const el of strokeEls(s, box)) slot.ink.appendChild(el);
 }
 
-/* raddrizza un tratto quasi dritto, come fa Markup */
 function straighten(pts){
   if (pts.length < 4) return pts;
   const [x0,y0] = pts[0], [x1,y1] = pts[pts.length-1];
@@ -354,29 +393,35 @@ function straighten(pts){
   return max < 0.008 ? [[x0,y0,pts[0][2]], [x1,y1,pts[pts.length-1][2]]] : pts;
 }
 
+let live = null, liveSlot = null, erasing = false;
 const isDrawTool = () => R.tool === 'hl' || R.tool === 'pen';
-let live = null, erasing = false;
 
-function inkDown(e){
-  if (R.tool === 'testo') return;
+function inkDown(e, slot){
+  if (R.tool === 'testo'){
+    if (e.pointerType !== 'pen') return;
+    setTool('hl');
+    $('#ink-bar').classList.add('is-on');
+    $('#btn-ink').classList.add('is-on');
+  }
   if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
-  if (R.tool === 'erase'){ erasing = true; e.preventDefault(); eraseAt(e); return; }
+  if (R.tool === 'erase'){ erasing = true; e.preventDefault(); eraseAt(e, slot); return; }
   e.preventDefault();
   hidePops();
-  const box = pageBox();
+  const box = slot.wrap.getBoundingClientRect();
   const el = document.createElementNS(SVGNS,'path');
   el.setAttribute('stroke', COLORS[R.color]);
   el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width);
   if (R.tool === 'hl') el.setAttribute('class','hl');
-  $('#ink-layer').appendChild(el);
+  slot.ink.appendChild(el);
   live = { el, box, px:[], pts:[] };
-  inkMove(e);
-  $('#page-wrap').setPointerCapture?.(e.pointerId);
+  liveSlot = slot;
+  inkMove(e, slot);
+  slot.wrap.setPointerCapture?.(e.pointerId);
 }
 
-function inkMove(e){
-  if (R.tool === 'erase'){ if (erasing) { e.preventDefault(); eraseAt(e); } return; }
-  if (!live) return;
+function inkMove(e, slot){
+  if (R.tool === 'erase'){ if (erasing){ e.preventDefault(); eraseAt(e, slot); } return; }
+  if (!live || slot !== liveSlot) return;
   e.preventDefault();
   const evts = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of evts){
@@ -392,35 +437,35 @@ function inkMove(e){
 async function inkUp(){
   erasing = false;
   if (!live) return;
-  const { el, pts } = live; live = null;
+  const { el, pts } = live, slot = liveSlot; live = null; liveSlot = null;
   if (pts.length < 2){ el.remove(); return; }
   const s = {
-    id: uid(), book: R.book.id, page: R.page, tool: R.tool, color: R.color,
+    id: uid(), book: R.book.id, page: slot.page, tool: R.tool, color: R.color,
     w: (R.tool==='hl' ? W_HL : W_PEN)[R.size],
     pts: R.tool === 'hl' ? straighten(pts) : pts,
     created: Date.now()
   };
   R.ink.push(s); R.undo.push({ act:'add', s });
   await DB.put('ink', s);
-  drawInk();
+  drawInkFor(slot);
 }
 
-async function eraseAt(e){
-  const box = pageBox();
+async function eraseAt(e, slot){
+  const box = slot.wrap.getBoundingClientRect();
   const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
   const rx = 14 / box.width;
-  for (const s of R.ink.filter(k => k.page === R.page)){
+  for (const s of R.ink.filter(k => k.page === slot.page)){
     const hit = s.pts.some(([px,py],i) => {
       if (Math.hypot(px-x, py-y) < rx + s.w/2) return true;
-      const n = s.pts[i+1]; if (!n) return false;                 // controlla anche il segmento
-      const t = Math.max(0, Math.min(1, ((x-px)*(n[0]-px) + (y-py)*(n[1]-py)) / (((n[0]-px)**2 + (n[1]-py)**2) || 1e-9)));
+      const n = s.pts[i+1]; if (!n) return false;
+      const t = clamp(((x-px)*(n[0]-px) + (y-py)*(n[1]-py)) / (((n[0]-px)**2 + (n[1]-py)**2) || 1e-9), 0, 1);
       return Math.hypot(px + t*(n[0]-px) - x, py + t*(n[1]-py) - y) < rx + s.w/2;
     });
     if (hit){
       R.ink = R.ink.filter(k => k.id !== s.id);
       R.undo.push({ act:'del', s });
       await DB.del('ink', s.id);
-      drawInk();
+      drawInkFor(slot);
     }
   }
 }
@@ -430,7 +475,11 @@ async function inkUndo(){
   if (!u) return;
   if (u.act === 'add'){ R.ink = R.ink.filter(k => k.id !== u.s.id); await DB.del('ink', u.s.id); }
   else { R.ink.push(u.s); await DB.put('ink', u.s); }
-  if (u.s.page !== R.page) await renderPage(u.s.page); else drawInk();
+  const slot = findSlot(u.s.page); if (slot) drawInkFor(slot);
+}
+
+function updateFingerDrawClass(){
+  $('#reader').classList.toggle('finger-draw', R.tool !== 'testo' && !R.pencilOnly);
 }
 
 function setTool(t){
@@ -439,8 +488,7 @@ function setTool(t){
   $('#ink-bar').dataset.tool = t;
   $('#reader').classList.toggle('drawing', t !== 'testo');
   $('#reader').classList.toggle('erasing', t === 'erase');
-  $('#ink-layer').style.pointerEvents = t === 'testo' ? 'none' : 'auto';
-  $('#stage').style.touchAction = (isDrawTool() && !R.pencilOnly) ? 'none' : 'auto';
+  updateFingerDrawClass();
 }
 
 /* --------- note --------- */
@@ -481,7 +529,7 @@ function renderMarkList(){
        <p class="item-quote"></p>${m.note ? '<p class="item-note"></p>' : ''}`;
     it.querySelector('.item-quote').textContent = m.text || '(evidenziazione)';
     if (m.note) it.querySelector('.item-note').textContent = m.note;
-    it.onclick = () => { closePanel(); renderPage(m.page); };
+    it.onclick = () => { closePanel(); renderSpread(m.page); };
     body.appendChild(it);
   }
 }
@@ -509,7 +557,7 @@ async function runSearch(q){
     it.className = 'item';
     it.innerHTML = `<div class="item-top"><span class="item-page">Pagina ${h.page}</span></div><p class="item-quote"></p>`;
     it.querySelector('.item-quote').textContent = '…' + h.snip + '…';
-    it.onclick = () => { closePanel(); renderPage(h.page); };
+    it.onclick = () => { closePanel(); renderSpread(h.page); };
     body.appendChild(it);
   }
 }
@@ -521,35 +569,42 @@ document.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
   document.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('is-on'));
   b.classList.add('is-on'); sort = b.dataset.sort; renderGrid();
 });
-
-$('#btn-back').onclick = () => { closePanel(); hidePops(); setTool('testo');
-  $('#ink-bar').classList.remove('is-on'); $('#btn-ink').style.background = ''; show('library'); loadLibrary(); };
-$('#btn-prev').onclick = () => renderPage(R.page - 1);
-$('#btn-next').onclick = () => renderPage(R.page + 1);
-$('#slider').oninput = e => {
-  $('#pageno').textContent = `${e.target.value} / ${R.doc.numPages}`;
-  const pill = $('#page-pill');
-  pill.textContent = `Pagina ${e.target.value}`;
-  pill.classList.add('is-on');
-};
-$('#slider').onchange = e => { renderPage(+e.target.value); $('#page-pill').classList.remove('is-on'); };
-['pointerup','pointercancel','blur'].forEach(ev =>
-  $('#slider').addEventListener(ev, () => setTimeout(() => $('#page-pill').classList.remove('is-on'), 260)));
-
 $('#grid').addEventListener('scroll', () => {
   $('.lib-head').classList.toggle('is-stuck', $('#grid').scrollTop > 12);
 }, { passive:true });
-$('#btn-zin').onclick = () => { R.zoom = Math.min(R.zoom * 1.25, 4); renderPage(R.page); };
-$('#btn-zout').onclick = () => { R.zoom = Math.max(R.zoom / 1.25, 0.5); renderPage(R.page); };
+
+$('#btn-back').onclick = () => {
+  closePanel(); hidePops(); setTool('testo');
+  $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
+  show('library'); loadLibrary();
+};
 $('#btn-notes').onclick = () => openPanel('notes');
 $('#btn-search').onclick = () => openPanel('search');
 $('#panel-close').onclick = $('#scrim').onclick = closePanel;
 $('#search-input').oninput = e => { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 350); };
 
+/* pagina: badge + popover di navigazione */
+$('#page-badge').onclick = () => {
+  const pop = $('#page-pop');
+  const on = pop.classList.toggle('is-on');
+  if (on) placePop(pop, $('#page-badge').getBoundingClientRect());
+};
+$('#pp-slider').oninput = e => { $('#page-badge').textContent = `${e.target.value} di ${R.doc.numPages}`; };
+$('#pp-slider').onchange = e => { $('#page-pop').classList.remove('is-on'); renderSpread(+e.target.value); };
+$('#pp-prev').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(-1); };
+$('#pp-next').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(1); };
+
+/* doppia pagina */
+$('#btn-spread').onclick = () => {
+  R.spread = !R.spread;
+  $('#btn-spread').classList.toggle('is-on', R.spread);
+  renderSpread(R.page);
+};
+
 /* palette Pencil */
 $('#btn-ink').onclick = () => {
   const on = $('#ink-bar').classList.toggle('is-on');
-  $('#btn-ink').style.background = on ? 'var(--fill)' : '';
+  $('#btn-ink').classList.toggle('is-on', on);
   if (!on) setTool('testo');
   else if (R.tool === 'testo') setTool('hl');
 };
@@ -567,26 +622,26 @@ $('#ink-undo').onclick = inkUndo;
 $('#ink-pencil-only').onclick = e => {
   R.pencilOnly = !R.pencilOnly;
   e.currentTarget.classList.toggle('is-on', R.pencilOnly);
-  setTool(R.tool);
+  updateFingerDrawClass();
   toast(R.pencilOnly ? 'Disegna solo con Pencil' : 'Disegna anche con il dito');
 };
 
-const wrap = $('#page-wrap');
-wrap.addEventListener('pointerdown', inkDown);
-wrap.addEventListener('pointermove', inkMove);
-['pointerup','pointercancel'].forEach(ev => wrap.addEventListener(ev, inkUp));
-window.addEventListener('pointerup', inkUp);
-// alla prima Pencil rilevata apri gli strumenti sull'evidenziatore
-wrap.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'pen' && !$('#ink-bar').classList.contains('is-on')){
-    $('#ink-bar').classList.add('is-on');
-    $('#btn-ink').style.background = 'var(--fill)';
-    setTool('hl');
-  }
-}, true);
+/* long-press sul titolo in lettura: elimina/rinomina il libro aperto */
+let titleLp;
+$('#r-title').addEventListener('touchstart', () => { titleLp = setTimeout(() => R.book && openBookSheet(R.book), 550); }, {passive:true});
+['touchend','touchmove','touchcancel'].forEach(ev =>
+  $('#r-title').addEventListener(ev, () => clearTimeout(titleLp), {passive:true}));
+$('#r-title').oncontextmenu = e => { e.preventDefault(); if (R.book) openBookSheet(R.book); };
 
-$('#text-layer').addEventListener('mouseup', () => setTimeout(onSelectionEnd, 10));
-$('#text-layer').addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
+/* selezione testo + pencil, per ciascun riquadro pagina */
+SLOTS.forEach(slot => {
+  slot.wrap.addEventListener('pointerdown', e => inkDown(e, slot));
+  slot.wrap.addEventListener('pointermove', e => inkMove(e, slot));
+  ['pointerup','pointercancel'].forEach(ev => slot.wrap.addEventListener(ev, inkUp));
+  slot.text.addEventListener('mouseup', () => setTimeout(onSelectionEnd, 10));
+  slot.text.addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
+});
+window.addEventListener('pointerup', inkUp);
 
 $('#sel-pop').addEventListener('click', async e => {
   const sw = e.target.closest('.swatch'), btn = e.target.closest('.pop-btn');
@@ -601,12 +656,13 @@ $('#sel-pop').addEventListener('click', async e => {
 $('#mark-pop').addEventListener('click', async e => {
   const sw = e.target.closest('.swatch'), btn = e.target.closest('.pop-btn');
   if (!activeMark) return;
-  if (sw){ activeMark.color = sw.dataset.c; await DB.put('marks', activeMark); drawMarks(); hidePops(); }
+  const slot = findSlot(activeMark.page);
+  if (sw){ activeMark.color = sw.dataset.c; await DB.put('marks', activeMark); if (slot) drawMarksFor(slot); hidePops(); }
   else if (btn?.dataset.act === 'note'){ hidePops(); openNote(activeMark); }
   else if (btn?.dataset.act === 'del'){
     await DB.del('marks', activeMark.id);
     R.marks = R.marks.filter(m => m.id !== activeMark.id);
-    activeMark = null; hidePops(); drawMarks(); toast('Evidenziazione eliminata');
+    activeMark = null; hidePops(); if (slot) drawMarksFor(slot); toast('Evidenziazione eliminata');
   }
 });
 
@@ -615,16 +671,15 @@ $('#note-save').onclick = async () => {
   if (noteTarget){
     noteTarget.note = $('#note-text').value.trim();
     await DB.put('marks', noteTarget);
-    drawMarks();
+    const slot = findSlot(noteTarget.page); if (slot) drawMarksFor(slot);
     if ($('#panel').classList.contains('is-on')) renderMarkList();
   }
   $('#note-sheet').classList.remove('is-on');
   toast('Nota salvata');
 };
 
-// tocco sul foglio: nasconde i popover, doppio tocco al centro nasconde le barre
 $('#stage').addEventListener('click', e => {
-  if (e.target.closest('.mark') || e.target.closest('.pop')) return;
+  if (e.target.closest('.mark') || e.target.closest('.pop') || e.target.closest('#page-badge')) return;
   if (window.getSelection().isCollapsed) hidePops();
 });
 let lastTap = 0;
@@ -638,33 +693,90 @@ $('#stage').addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => {
   if (!$('#reader').classList.contains('is-active')) return;
   if (e.target.matches('input,textarea')) return;
-  if (e.key === 'ArrowRight' || e.key === 'PageDown'){ e.preventDefault(); renderPage(R.page + 1); }
-  if (e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); renderPage(R.page - 1); }
+  if (e.key === 'ArrowRight' || e.key === 'PageDown'){ e.preventDefault(); stepPage(1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); stepPage(-1); }
   if (e.key === 'Escape'){ closePanel(); hidePops(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); inkUndo(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'f'){ e.preventDefault(); openPanel('search'); }
   if (e.key === '1') setTool('testo');
   if (e.key === '2') setTool('hl');
   if (e.key === '3') setTool('pen');
   if (e.key === '4') setTool('erase');
-  if ((e.metaKey || e.ctrlKey) && e.key === 'f'){ e.preventDefault(); openPanel('search'); }
 });
 
-// swipe orizzontale per cambiare pagina
-let sx = 0, sy = 0;
-$('#stage').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
-$('#stage').addEventListener('touchend', e => {
-  if (!window.getSelection().isCollapsed || R.tool !== 'testo') return;
-  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) renderPage(R.page + (dx < 0 ? 1 : -1));
+/* swipe orizzontale per cambiare pagina (solo a un dito, mai durante il pinch) */
+let sx = null, sy = null;
+$('#stage').addEventListener('touchstart', e => {
+  sx = e.touches.length === 1 ? e.touches[0].clientX : null;
+  sy = e.touches.length === 1 ? e.touches[0].clientY : null;
 }, {passive:true});
+$('#stage').addEventListener('touchend', e => {
+  if (sx == null || e.touches.length !== 0 || !window.getSelection().isCollapsed || R.tool !== 'testo') return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPage(dx < 0 ? 1 : -1);
+  sx = sy = null;
+}, {passive:true});
+
+/* pinch-to-zoom (iPad) */
+let pinch = null;
+const touchDist = (a,b) => Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+$('#stage').addEventListener('touchstart', e => {
+  if (e.touches.length === 2){
+    sx = sy = null;
+    pinch = {
+      d0: touchDist(e.touches[0], e.touches[1]), zoom0: R.zoom,
+      midX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+      midY: (e.touches[0].clientY + e.touches[1].clientY) / 2
+    };
+  }
+}, {passive:false});
+$('#stage').addEventListener('touchmove', e => {
+  if (pinch && e.touches.length === 2){
+    e.preventDefault();
+    const ratio = touchDist(e.touches[0], e.touches[1]) / pinch.d0;
+    pinch.liveZoom = clamp(pinch.zoom0 * ratio, 0.5, 4);
+    const stageRect = $('#stage').getBoundingClientRect();
+    const spread = $('#spread');
+    spread.style.transformOrigin =
+      `${pinch.midX - stageRect.left + $('#stage').scrollLeft}px ${pinch.midY - stageRect.top + $('#stage').scrollTop}px`;
+    spread.style.transform = `scale(${pinch.liveZoom / R.zoom})`;
+  }
+}, {passive:false});
+$('#stage').addEventListener('touchend', e => {
+  if (pinch && e.touches.length < 2){
+    const stage = $('#stage'), stageRect = stage.getBoundingClientRect();
+    const beforeX = stage.scrollLeft + (pinch.midX - stageRect.left);
+    const beforeY = stage.scrollTop + (pinch.midY - stageRect.top);
+    const newZoom = pinch.liveZoom || R.zoom;
+    const ratio = newZoom / R.zoom;
+    R.zoom = newZoom;
+    $('#spread').style.transform = '';
+    $('#spread').style.transformOrigin = '';
+    renderSpread(R.page).then(() => {
+      stage.scrollLeft = beforeX * ratio - (pinch.midX - stageRect.left);
+      stage.scrollTop  = beforeY * ratio - (pinch.midY - stageRect.top);
+    });
+    pinch = null;
+  }
+}, {passive:false});
+$('#stage').addEventListener('touchcancel', () => { pinch = null; $('#spread').style.transform = ''; });
+
+/* pinch da trackpad su Mac (gesto ctrl+wheel dei browser) */
+let wheelT;
+$('#stage').addEventListener('wheel', e => {
+  if (!e.ctrlKey || !R.doc) return;
+  e.preventDefault();
+  R.zoom = clamp(R.zoom * (1 - e.deltaY * 0.01), 0.5, 4);
+  clearTimeout(wheelT); wheelT = setTimeout(() => renderSpread(R.page), 120);
+}, {passive:false});
 
 let rs;
 window.addEventListener('resize', () => {
   if (!R.doc) return;
-  clearTimeout(rs); rs = setTimeout(() => renderPage(R.page), 200);
+  clearTimeout(rs); rs = setTimeout(() => renderSpread(R.page), 200);
 });
 
-// trascina i PDF sulla finestra (Mac)
+/* trascina i PDF sulla finestra (Mac) */
 ['dragover','drop'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
 document.addEventListener('drop', e => {
   if (e.dataTransfer?.files?.length) { show('library'); addFiles([...e.dataTransfer.files]); }
