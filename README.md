@@ -17,17 +17,17 @@ Il service worker mette in cache l'app e pdf.js: dopo la prima apertura funziona
 - **Rinomina/elimina**: tieni premuto (iPad) o tasto destro (Mac) sulla copertina — apre un menu con Rinomina/Elimina.
   Lo stesso menu è raggiungibile anche tenendo premuto sul titolo dentro il lettore, per eliminare il libro aperto senza tornare allo scaffale.
 - **Evidenzia col testo**: seleziona il testo → scegli il colore. Tocca un'evidenziazione per cambiarla, aggiungere una nota o eliminarla.
-- **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Vedi sotto.
+- **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Passando sul testo si salvano evidenziazioni selezionabili nel pannello Note; sulle scansioni senza testo resta disponibile il tratto libero. Vedi sotto.
 - **Doppia pagina**: icona due pagine in alto — utile su iPad landscape e su Mac. Le pagine si accoppiano come in un libro (1 sola, poi 2-3, 4-5…).
 - **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Non c'è più zoom a pulsanti.
-- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire una mini barra di scorrimento. Altrimenti: swipe, frecce ← → da tastiera, doppio tocco per nascondere le barre.
+- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Altrimenti: swipe, frecce ← → da tastiera, doppio tocco per nascondere le barre.
 - **Note**: icona pagina in alto a destra — elenco per pagina, tocca per saltare.
 - **Cerca**: lente in alto (o ⌘F su Mac).
 
 ## Apple Pencil
 
 - **Testo** — selezione col dito o col mouse, sempre disponibile anche a strumento di disegno attivo (la Pencil disegna, il dito seleziona).
-- **Evidenziatore** — tratto a fusione multiply, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
+- **Evidenziatore** — segue i caratteri del testo attraversati dalla Pencil e salva il testo nelle note; in assenza di testo usa un tratto a fusione multiply, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
 - **Penna** — spessore variabile con la pressione della Pencil.
 - **Gomma** — trascina sul tratto da cancellare.
 - **Solo Pencil** (attivo di default) — il dito scorre/seleziona/pinch-zooma, solo la Pencil disegna. Disattivalo per disegnare anche col dito (in tal caso il dito smette di selezionare testo mentre uno strumento di disegno è attivo).
@@ -49,3 +49,9 @@ usa la stampa/esportazione in PDF quando l'app dell'editore lo consente.
 | `app.js` | IndexedDB, libreria, rendering pdf.js a doppio riquadro, pinch-zoom, evidenziazioni, penna, note, ricerca |
 | `sw.js` | cache offline |
 | `manifest.webmanifest` | installazione come app |
+
+## Verifica delle modifiche al lettore
+
+Verificati su Chrome con PDF di prova: ancoraggio dello zoom (scarto 0 pixel), stabilità del livello testo, cambio pagina rapido, selettore numerico, evidenziazione tramite eventi penna, persistenza in IndexedDB e annullamento. Layout controllato a 1024×768 e 390×844. Le prove simulate non sostituiscono una verifica su iPad fisico con Apple Pencil, in particolare per palm rejection e latenza.
+
+Lo zoom mantiene la geometria della pagina durante il gesto e aggiorna la risoluzione del canvas dopo una pausa, con un limite di memoria. Il pulsante percentuale ripristina il 100%. I PDF scansionati senza livello testo supportano evidenziazioni libere, senza OCR.

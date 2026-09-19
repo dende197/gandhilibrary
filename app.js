@@ -197,38 +197,53 @@ function computePages(n){
   return [left, right];
 }
 
-async function renderSpread(n){
+let renderVersion = 0;
+async function renderSpread(n, preserve = false){
+  const scroll = {left:$('#stage').scrollLeft, top:$('#stage').scrollTop};
+  cancelAnimationFrame(zoomFrame);
+  clearTimeout(sharpenTimer);
+  const version = ++renderVersion;
+  cancelInk();
+  pinch = null;
   const total = R.doc.numPages;
   n = clamp(n, 1, total);
   const pages = computePages(n);
   R.page = pages[0];
   const twoUp = pages[1] != null;
 
-  await Promise.all(SLOTS.map((slot, i) => renderSlot(slot, pages[i] ?? null, twoUp)));
+  await Promise.all(SLOTS.map((slot, i) => renderSlot(slot, pages[i] ?? null, twoUp, version)));
 
+  if (version !== renderVersion) return;
+  layoutZoom();
+  if (R.zoom > 1) sharpenTimer = setTimeout(() => sharpenPages().catch(() => {}), 250);
   const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
   $('#page-badge').textContent = `${label} di ${total}`;
+  $('#pp-number').max = total;
+  $('#pp-number').value = pages[0];
+  $('#pp-total').textContent = `di ${total}`;
   $('#pp-slider').max = total;
   $('#pp-slider').value = pages[0];
   $('#pp-prev').disabled = pages[0] === 1;
   $('#pp-next').disabled = (pages[1] || pages[0]) === total;
 
-  $('#stage').scrollTop = 0;
+  $('#stage').scrollTop = preserve ? scroll.top : 0;
+  $('#stage').scrollLeft = preserve ? scroll.left : 0;
   R.book.page = n;
   DB.put('books', R.book);
 }
 
-async function renderSlot(slot, pageNum, twoUp){
+async function renderSlot(slot, pageNum, twoUp, version){
   if (slot.task) { try { slot.task.cancel(); } catch {} }
   if (!pageNum){ slot.wrap.style.display = 'none'; slot.page = 0; return; }
   slot.wrap.style.display = '';
 
   const page = await R.doc.getPage(pageNum);
+  if (version !== renderVersion) return;
   const base = page.getViewport({ scale: 1 });
   const gap = twoUp ? 18 : 0;
   const avail = ($('#stage').clientWidth - 32 - gap) / (twoUp ? 2 : 1);
   const fit = avail / base.width;
-  const scale = Math.max(0.2, fit * R.zoom);
+  const scale = Math.max(0.2, fit);
   const vp = page.getViewport({ scale });
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -243,13 +258,16 @@ async function renderSlot(slot, pageNum, twoUp){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   slot.task = page.render({ canvasContext: ctx, viewport: vp });
   await slot.task.promise.catch(() => {});
+  if (version !== renderVersion) return;
 
   slot.text.innerHTML = '';
   slot.text.style.width = slot.canvas.style.width;
   slot.text.style.height = slot.canvas.style.height;
   const tc = await page.getTextContent();
+  if (version !== renderVersion) return;
   await pdfjsLib.renderTextLayer({ textContent: tc, container: slot.text, viewport: vp, textDivs: [] }).promise;
 
+  if (version !== renderVersion) return;
   slot.ink.setAttribute('width', Math.floor(vp.width));
   slot.ink.setAttribute('height', Math.floor(vp.height));
   slot.ink.setAttribute('viewBox', `0 0 ${Math.floor(vp.width)} ${Math.floor(vp.height)}`);
@@ -307,7 +325,7 @@ function placePop(pop, rect){
   pop.style.left = Math.max(8, Math.min(left, st.width - w - 8)) + 'px';
   pop.style.top = top + 'px';
 }
-const hidePops = () => { $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); };
+const hidePops = () => { $('#page-badge').setAttribute('aria-expanded', 'false'); $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); };
 
 function onSelectionEnd(){
   const s = selectionRects();
@@ -397,6 +415,7 @@ let live = null, liveSlot = null, erasing = false;
 const isDrawTool = () => R.tool === 'hl' || R.tool === 'pen';
 
 function inkDown(e, slot){
+  if (live || erasing || pinch || !slot.page) return;
   if (R.tool === 'testo'){
     if (e.pointerType !== 'pen') return;
     setTool('hl');
@@ -404,26 +423,50 @@ function inkDown(e, slot){
     $('#btn-ink').classList.add('is-on');
   }
   if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
-  if (R.tool === 'erase'){ erasing = true; e.preventDefault(); eraseAt(e, slot); return; }
+  if (R.tool === 'erase'){ erasing = e.pointerId; slot.wrap.setPointerCapture?.(e.pointerId); e.preventDefault(); eraseAt(e, slot); return; }
   e.preventDefault();
   hidePops();
   const box = slot.wrap.getBoundingClientRect();
   const el = document.createElementNS(SVGNS,'path');
   el.setAttribute('stroke', COLORS[R.color]);
-  el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width);
+  el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width / R.zoom);
   if (R.tool === 'hl') el.setAttribute('class','hl');
   slot.ink.appendChild(el);
-  live = { el, box, px:[], pts:[] };
+  live = { el, box, px:[], pts:[], pointerId:e.pointerId, tool:R.tool, color:R.color, size:R.size, hits:new Set() };
   liveSlot = slot;
   inkMove(e, slot);
   slot.wrap.setPointerCapture?.(e.pointerId);
 }
 
+function collectTextHits(slot){
+  const points=live.px.slice(-2);
+  if (!points.length) return;
+  const a=points[0], b=points[points.length-1];
+  const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
+  if (!live.characters){
+    live.characters=[];
+    for (const span of slot.text.querySelectorAll('span')){
+      const node=span.firstChild;
+      if (!node || node.nodeType!==Node.TEXT_NODE) continue;
+      for(let i=0;i<node.length;i++){
+        const range=document.createRange();range.setStart(node,i);range.setEnd(node,i+1);
+        live.characters.push({r:range.getBoundingClientRect(),text:node.data[i],order:live.characters.length});
+      }
+    }
+  }
+  const spans=live.characters;
+  for(let i=0;i<=steps;i++){
+    const x=live.box.left+a[0]+(b[0]-a[0])*i/steps, y=live.box.top+a[1]+(b[1]-a[1])*i/steps;
+    for(const hit of spans){ const r=hit.r; if(x>=r.left && x<=r.right && y>=r.top-3 && y<=r.bottom+3) live.hits.add(hit); }
+  }
+}
+
 function inkMove(e, slot){
-  if (R.tool === 'erase'){ if (erasing){ e.preventDefault(); eraseAt(e, slot); } return; }
-  if (!live || slot !== liveSlot) return;
+  if (R.tool === 'erase'){ if (erasing === e.pointerId){ e.preventDefault(); eraseAt(e, slot); } return; }
+  if (!live || e.pointerId !== live.pointerId || slot !== liveSlot) return;
   e.preventDefault();
-  const evts = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  const samples = e.getCoalescedEvents?.();
+  const evts = samples?.length ? samples : [e];
   for (const ev of evts){
     const x = ev.clientX - live.box.left, y = ev.clientY - live.box.top;
     const last = live.px[live.px.length-1];
@@ -431,18 +474,31 @@ function inkMove(e, slot){
     live.px.push([x,y]);
     live.pts.push([x/live.box.width, y/live.box.height, ev.pressure || .5]);
   }
-  live.el.setAttribute('d', smoothPath(live.px));
+  live.el.setAttribute('d', smoothPath(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom])));
+  if (live.tool === 'hl') collectTextHits(slot);
 }
 
-async function inkUp(){
-  erasing = false;
+function cancelInk(){
+  live?.el.remove(); live=null; liveSlot=null; erasing=false;
+}
+async function inkUp(e){
+  if (erasing === e?.pointerId) erasing = false;
+  if (live && e && e.pointerId !== live.pointerId) return;
   if (!live) return;
-  const { el, pts } = live, slot = liveSlot; live = null; liveSlot = null;
+  const { el, pts, tool, color, size, hits } = live, slot = liveSlot; live = null; liveSlot = null;
+  if (tool === 'hl' && hits.size){
+    const box=slot.wrap.getBoundingClientRect();
+    const spans=[...hits].sort((a,b)=>a.order-b.order);
+    const m={id:uid(),book:R.book.id,page:slot.page,color,note:'',created:Date.now(),
+      text:spans.map(hit=>hit.text).join(''),
+      rects:spans.map(hit=>{const r=hit.r;return [(r.left-box.left)/box.width,(r.top-box.top)/box.height,r.width/box.width,r.height/box.height];})};
+    el.remove(); R.marks.push(m); R.undo.push({act:'mark',s:m}); drawMarksFor(slot); await DB.put('marks',m); return;
+  }
   if (pts.length < 2){ el.remove(); return; }
   const s = {
-    id: uid(), book: R.book.id, page: slot.page, tool: R.tool, color: R.color,
-    w: (R.tool==='hl' ? W_HL : W_PEN)[R.size],
-    pts: R.tool === 'hl' ? straighten(pts) : pts,
+    id: uid(), book: R.book.id, page: slot.page, tool, color,
+    w: (tool==='hl' ? W_HL : W_PEN)[size],
+    pts: tool === 'hl' ? straighten(pts) : pts,
     created: Date.now()
   };
   R.ink.push(s); R.undo.push({ act:'add', s });
@@ -473,6 +529,7 @@ async function eraseAt(e, slot){
 async function inkUndo(){
   const u = R.undo.pop();
   if (!u) return;
+  if (u.act === 'mark'){ R.marks=R.marks.filter(m=>m.id!==u.s.id); await DB.del('marks',u.s.id); const slot=findSlot(u.s.page); if(slot) drawMarksFor(slot); return; }
   if (u.act === 'add'){ R.ink = R.ink.filter(k => k.id !== u.s.id); await DB.del('ink', u.s.id); }
   else { R.ink.push(u.s); await DB.put('ink', u.s); }
   const slot = findSlot(u.s.page); if (slot) drawInkFor(slot);
@@ -587,9 +644,16 @@ $('#search-input').oninput = e => { clearTimeout(searchT); const v = e.target.va
 $('#page-badge').onclick = () => {
   const pop = $('#page-pop');
   const on = pop.classList.toggle('is-on');
-  if (on) placePop(pop, $('#page-badge').getBoundingClientRect());
+  $('#page-badge').setAttribute('aria-expanded', on);
+  if (on) $('#pp-number').value = R.page;
 };
-$('#pp-slider').oninput = e => { $('#page-badge').textContent = `${e.target.value} di ${R.doc.numPages}`; };
+$('#pp-slider').oninput = e => { $('#pp-number').value = e.target.value; };
+$('#page-form').onsubmit = e => {
+  e.preventDefault();
+  const n = $('#pp-number').valueAsNumber;
+  if (Number.isInteger(n) && n >= 1 && n <= R.doc.numPages) { hidePops(); renderSpread(n); }
+};
+$('#zoom-reset').onclick = () => zoomAt(1, innerWidth / 2, innerHeight / 2);
 $('#pp-slider').onchange = e => { $('#page-pop').classList.remove('is-on'); renderSpread(+e.target.value); };
 $('#pp-prev').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(-1); };
 $('#pp-next').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(1); };
@@ -637,7 +701,8 @@ $('#r-title').oncontextmenu = e => { e.preventDefault(); if (R.book) openBookShe
 SLOTS.forEach(slot => {
   slot.wrap.addEventListener('pointerdown', e => inkDown(e, slot));
   slot.wrap.addEventListener('pointermove', e => inkMove(e, slot));
-  ['pointerup','pointercancel'].forEach(ev => slot.wrap.addEventListener(ev, inkUp));
+  slot.wrap.addEventListener('pointerup', inkUp);
+  slot.wrap.addEventListener('pointercancel', e=>{if(e.pointerId===live?.pointerId || e.pointerId===erasing) cancelInk();});
   slot.text.addEventListener('mouseup', () => setTimeout(onSelectionEnd, 10));
   slot.text.addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
 });
@@ -686,7 +751,7 @@ let lastTap = 0;
 $('#stage').addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen' || R.tool !== 'testo') return;
   const now = Date.now();
-  if (now - lastTap < 320) $('#reader').classList.toggle('bars-hidden');
+  if (e.isPrimary && now - lastTap < 320) $('#reader').classList.toggle('bars-hidden');
   lastTap = now;
 });
 
@@ -711,69 +776,82 @@ $('#stage').addEventListener('touchstart', e => {
   sy = e.touches.length === 1 ? e.touches[0].clientY : null;
 }, {passive:true});
 $('#stage').addEventListener('touchend', e => {
-  if (sx == null || e.touches.length !== 0 || !window.getSelection().isCollapsed || R.tool !== 'testo') return;
+  if (R.zoom > 1.01 || pinch || sx == null || e.touches.length !== 0 || !window.getSelection().isCollapsed || R.tool !== 'testo') return;
   const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPage(dx < 0 ? 1 : -1);
   sx = sy = null;
 }, {passive:true});
 
-/* pinch-to-zoom (iPad) */
-let pinch = null;
+/* Keep the page DOM stable throughout a gesture. Coordinates belong to the spread. */
+let pinch = null, zoomFrame = 0, sharpenTimer;
 const touchDist = (a,b) => Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+function layoutZoom(){
+  const spread = $('#spread'), frame = $('#zoom-frame');
+  const w = spread.offsetWidth * R.zoom, h = spread.offsetHeight * R.zoom;
+  frame.style.width = `${w}px`; frame.style.height = `${h}px`;
+  spread.style.transform = `scale(${R.zoom})`;
+  $('#zoom-reset').textContent = `${Math.round(R.zoom * 100)}%`;
+}
+function zoomAt(z, x, y, anchor){
+  const stage = $('#stage'), spread = $('#spread');
+  const before = spread.getBoundingClientRect();
+  const point = anchor || {x:(x-before.left)/R.zoom, y:(y-before.top)/R.zoom};
+  R.zoom = clamp(z, .5, 4); layoutZoom();
+  const after = spread.getBoundingClientRect();
+  stage.scrollLeft += after.left + point.x * R.zoom - x;
+  stage.scrollTop += after.top + point.y * R.zoom - y;
+  clearTimeout(sharpenTimer); sharpenTimer = setTimeout(() => sharpenPages().catch(() => {}), 250);
+}
+async function sharpenPages(){
+  const version = renderVersion, zoom = R.zoom;
+  for (const slot of SLOTS){
+    if (!slot.page) continue;
+    const page = await R.doc.getPage(slot.page);
+    const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
+    const vp = page.getViewport({scale});
+    // Bound backing storage for Safari on large documents.
+    const density = Math.min((devicePixelRatio || 1) * zoom, 3, Math.sqrt(12000000/(vp.width*vp.height)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
+    await page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]}).promise;
+    if (version !== renderVersion || zoom !== R.zoom || pinch) return;
+    slot.canvas.width=canvas.width; slot.canvas.height=canvas.height;
+    slot.canvas.getContext('2d').drawImage(canvas,0,0);
+  }
+}
 $('#stage').addEventListener('touchstart', e => {
+  if (live || erasing) { e.preventDefault(); return; }
   if (e.touches.length === 2){
-    sx = sy = null;
-    pinch = {
-      d0: touchDist(e.touches[0], e.touches[1]), zoom0: R.zoom,
-      midX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
-      midY: (e.touches[0].clientY + e.touches[1].clientY) / 2
-    };
+    e.preventDefault(); sx = sy = null;
+    const x=(e.touches[0].clientX+e.touches[1].clientX)/2;
+    const y=(e.touches[0].clientY+e.touches[1].clientY)/2;
+    const rect=$('#spread').getBoundingClientRect();
+    pinch={d0:touchDist(...e.touches),zoom0:R.zoom,anchor:{x:(x-rect.left)/R.zoom,y:(y-rect.top)/R.zoom}};
+    window.getSelection().removeAllRanges(); hidePops();
   }
 }, {passive:false});
 $('#stage').addEventListener('touchmove', e => {
-  if (pinch && e.touches.length === 2){
-    e.preventDefault();
-    const ratio = touchDist(e.touches[0], e.touches[1]) / pinch.d0;
-    pinch.liveZoom = clamp(pinch.zoom0 * ratio, 0.5, 4);
-    const stageRect = $('#stage').getBoundingClientRect();
-    const spread = $('#spread');
-    spread.style.transformOrigin =
-      `${pinch.midX - stageRect.left + $('#stage').scrollLeft}px ${pinch.midY - stageRect.top + $('#stage').scrollTop}px`;
-    spread.style.transform = `scale(${pinch.liveZoom / R.zoom})`;
-  }
-}, {passive:false});
-$('#stage').addEventListener('touchend', e => {
-  if (pinch && e.touches.length < 2){
-    const stage = $('#stage'), stageRect = stage.getBoundingClientRect();
-    const beforeX = stage.scrollLeft + (pinch.midX - stageRect.left);
-    const beforeY = stage.scrollTop + (pinch.midY - stageRect.top);
-    const newZoom = pinch.liveZoom || R.zoom;
-    const ratio = newZoom / R.zoom;
-    R.zoom = newZoom;
-    $('#spread').style.transform = '';
-    $('#spread').style.transformOrigin = '';
-    renderSpread(R.page).then(() => {
-      stage.scrollLeft = beforeX * ratio - (pinch.midX - stageRect.left);
-      stage.scrollTop  = beforeY * ratio - (pinch.midY - stageRect.top);
-    });
-    pinch = null;
-  }
-}, {passive:false});
-$('#stage').addEventListener('touchcancel', () => { pinch = null; $('#spread').style.transform = ''; });
-
-/* pinch da trackpad su Mac (gesto ctrl+wheel dei browser) */
-let wheelT;
-$('#stage').addEventListener('wheel', e => {
-  if (!e.ctrlKey || !R.doc) return;
+  if (live || erasing) { e.preventDefault(); return; }
+  if (!pinch || e.touches.length !== 2) return;
   e.preventDefault();
-  R.zoom = clamp(R.zoom * (1 - e.deltaY * 0.01), 0.5, 4);
-  clearTimeout(wheelT); wheelT = setTimeout(() => renderSpread(R.page), 120);
+  const x=(e.touches[0].clientX+e.touches[1].clientX)/2;
+  const y=(e.touches[0].clientY+e.touches[1].clientY)/2;
+  const z=pinch.zoom0*touchDist(...e.touches)/pinch.d0, anchor=pinch.anchor;
+  cancelAnimationFrame(zoomFrame);
+  zoomFrame=requestAnimationFrame(()=>zoomAt(z,x,y,anchor));
+}, {passive:false});
+for (const type of ['touchend','touchcancel']) $('#stage').addEventListener(type, e=>{
+  if (pinch && e.touches.length<2) { pinch=null; sx=sy=null; }
+}, {passive:true});
+$('#stage').addEventListener('wheel', e=>{
+  if (!e.ctrlKey || !R.doc) return;
+  e.preventDefault(); zoomAt(R.zoom*Math.exp(-e.deltaY*.01),e.clientX,e.clientY);
 }, {passive:false});
 
 let rs;
 window.addEventListener('resize', () => {
   if (!R.doc) return;
-  clearTimeout(rs); rs = setTimeout(() => renderSpread(R.page), 200);
+  clearTimeout(rs); rs = setTimeout(() => renderSpread(R.page, true), 200);
 });
 
 /* trascina i PDF sulla finestra (Mac) */

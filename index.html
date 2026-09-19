@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Scaffale">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -69,7 +69,7 @@
   </header>
 
   <div id="stage" class="stage">
-    <div id="spread" class="spread">
+    <div id="zoom-frame"><div id="spread" class="spread">
       <div class="page-wrap" data-slot="0">
         <canvas class="canvas"></canvas>
         <div class="text-layer"></div>
@@ -85,12 +85,17 @@
     </div>
   </div>
 
-  <button id="page-badge" class="page-badge">1 di 1</button>
+  </div>
+  <div class="reader-status">
+  <button id="zoom-reset" class="zoom-badge" aria-label="Ripristina zoom">100%</button>
+  <button id="page-badge" aria-expanded="false" aria-controls="page-pop" class="page-badge">1 di 1</button>
+  </div>
   <div id="page-pop" class="pop page-pop">
     <button id="pp-prev" class="bar-btn" aria-label="Pagina precedente">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-    <input id="pp-slider" type="range" min="1" max="1" value="1">
+    <form id="page-form"><label for="pp-number">Pagina</label><input id="pp-number" type="number" min="1" value="1" required inputmode="numeric"><span id="pp-total"></span><button class="btn-plain" type="submit">Vai</button></form>
+    <input aria-label="Seleziona pagina" id="pp-slider" type="range" min="1" max="1" value="1">
     <button id="pp-next" class="bar-btn" aria-label="Pagina successiva">
       <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
     </button>
