@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Scaffale</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scaffale">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LIBRERIA -->
+<section id="library" class="screen is-active">
+  <header class="lib-head">
+    <div class="lib-head-row">
+      <h1>Scaffale</h1>
+      <div class="lib-actions">
+        <button id="btn-add" class="btn-round" title="Aggiungi libri" aria-label="Aggiungi libri">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="seg" role="tablist">
+      <button class="seg-btn is-on" data-sort="recent">Recenti</button>
+      <button class="seg-btn" data-sort="title">Titolo</button>
+      <button class="seg-btn" data-sort="added">Aggiunti</button>
+    </div>
+  </header>
+
+  <div id="grid" class="grid"></div>
+
+  <div id="empty" class="empty">
+    <p class="empty-title">Nessun libro</p>
+    <p class="empty-sub">Aggiungi i PDF dei tuoi libri. Restano sul dispositivo, non vengono caricati da nessuna parte.</p>
+    <button id="btn-add-empty" class="btn-primary">Aggiungi PDF</button>
+  </div>
+
+  <input id="file-input" type="file" accept="application/pdf" multiple hidden>
+</section>
+
+<!-- LETTORE -->
+<section id="reader" class="screen">
+  <header id="r-top" class="bar bar-top">
+    <button id="btn-back" class="bar-btn bar-btn-wide">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Scaffale</span>
+    </button>
+    <div class="bar-title" id="r-title"></div>
+    <div class="bar-group">
+      <button id="btn-search" class="bar-btn" aria-label="Cerca">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      </button>
+      <button id="btn-notes" class="bar-btn" aria-label="Note ed evidenziazioni">
+        <svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z"/><path d="M9 11h7M9 15h5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="stage" class="stage">
+    <div id="page-wrap" class="page-wrap">
+      <canvas id="canvas"></canvas>
+      <div id="text-layer" class="text-layer"></div>
+      <div id="mark-layer" class="mark-layer"></div>
+    </div>
+  </div>
+
+  <footer id="r-bot" class="bar bar-bottom">
+    <button id="btn-prev" class="bar-btn" aria-label="Pagina precedente">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="slider-wrap">
+      <input id="slider" type="range" min="1" max="1" value="1">
+      <label id="pageno" for="slider">1 / 1</label>
+    </div>
+    <button id="btn-next" class="bar-btn" aria-label="Pagina successiva">
+      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <div class="zoom">
+      <button id="btn-zout" class="bar-btn" aria-label="Riduci">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+      </button>
+      <button id="btn-zin" class="bar-btn" aria-label="Ingrandisci">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- popover selezione -->
+  <div id="sel-pop" class="pop">
+    <button class="swatch" data-c="giallo"></button>
+    <button class="swatch" data-c="verde"></button>
+    <button class="swatch" data-c="blu"></button>
+    <button class="swatch" data-c="rosa"></button>
+    <span class="pop-sep"></span>
+    <button class="pop-btn" data-act="note">Nota</button>
+    <button class="pop-btn" data-act="copy">Copia</button>
+  </div>
+
+  <!-- popover su evidenziazione esistente -->
+  <div id="mark-pop" class="pop">
+    <button class="swatch" data-c="giallo"></button>
+    <button class="swatch" data-c="verde"></button>
+    <button class="swatch" data-c="blu"></button>
+    <button class="swatch" data-c="rosa"></button>
+    <span class="pop-sep"></span>
+    <button class="pop-btn" data-act="note">Nota</button>
+    <button class="pop-btn pop-btn-danger" data-act="del">Elimina</button>
+  </div>
+</section>
+
+<!-- PANNELLO NOTE -->
+<aside id="panel" class="panel">
+  <div class="panel-head">
+    <h2 id="panel-title">Note</h2>
+    <button id="panel-close" class="btn-plain">Fine</button>
+  </div>
+  <div class="panel-search"><input id="search-input" type="search" placeholder="Cerca nel libro" enterkeyhint="search"></div>
+  <div id="panel-body" class="panel-body"></div>
+</aside>
+<div id="scrim" class="scrim"></div>
+
+<!-- editor nota -->
+<div id="note-sheet" class="sheet">
+  <div class="sheet-card">
+    <p id="note-quote" class="note-quote"></p>
+    <textarea id="note-text" rows="5" placeholder="Scrivi la tua nota"></textarea>
+    <div class="sheet-actions">
+      <button id="note-cancel" class="btn-plain">Annulla</button>
+      <button id="note-save" class="btn-primary">Salva nota</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
