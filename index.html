@@ -53,6 +53,9 @@
     </button>
     <div class="bar-title" id="r-title"></div>
     <div class="bar-group">
+      <button id="btn-ink" class="bar-btn" aria-label="Strumenti Pencil">
+        <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/></svg>
+      </button>
       <button id="btn-search" class="bar-btn" aria-label="Cerca">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       </button>
@@ -67,6 +70,7 @@
       <canvas id="canvas"></canvas>
       <div id="text-layer" class="text-layer"></div>
       <div id="mark-layer" class="mark-layer"></div>
+      <svg id="ink-layer" class="ink-layer" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
   </div>
 
@@ -90,6 +94,46 @@
       </button>
     </div>
   </footer>
+
+  <div id="page-pill" class="page-pill"></div>
+
+  <!-- palette Pencil -->
+  <div id="ink-bar" class="ink-bar">
+    <div class="ink-tools">
+      <button class="ink-tool is-on" data-tool="testo" aria-label="Testo">
+        <svg viewBox="0 0 24 24"><path d="M9 4h6M12 4v16M9 20h6"/></svg>
+      </button>
+      <button class="ink-tool" data-tool="hl" aria-label="Evidenziatore">
+        <svg viewBox="0 0 24 24"><path d="M6 15l7.5-7.5 3 3L9 18H6v-3z"/><path d="M4 21h16" stroke-width="3"/></svg>
+      </button>
+      <button class="ink-tool" data-tool="pen" aria-label="Penna">
+        <svg viewBox="0 0 24 24"><path d="M5 19l1.5-4.5L17 4a2 2 0 013 3L9.5 17.5 5 19z"/></svg>
+      </button>
+      <button class="ink-tool" data-tool="erase" aria-label="Gomma">
+        <svg viewBox="0 0 24 24"><path d="M8 20l-4-4 9-9 4 4-9 9z"/><path d="M10 20h10"/></svg>
+      </button>
+    </div>
+    <span class="ink-sep"></span>
+    <div class="ink-colors">
+      <button class="swatch is-on" data-c="giallo" aria-label="Giallo"></button>
+      <button class="swatch" data-c="verde" aria-label="Verde"></button>
+      <button class="swatch" data-c="blu" aria-label="Blu"></button>
+      <button class="swatch" data-c="rosa" aria-label="Rosa"></button>
+    </div>
+    <span class="ink-sep"></span>
+    <div class="ink-sizes" id="ink-sizes">
+      <button class="size" data-s="0" aria-label="Sottile"><i></i></button>
+      <button class="size is-on" data-s="1" aria-label="Medio"><i></i></button>
+      <button class="size" data-s="2" aria-label="Spesso"><i></i></button>
+    </div>
+    <span class="ink-sep"></span>
+    <button id="ink-undo" class="ink-tool" aria-label="Annulla">
+      <svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 010 12h-1"/></svg>
+    </button>
+    <button id="ink-pencil-only" class="ink-tool is-on" aria-label="Disegna solo con Pencil">
+      <svg viewBox="0 0 24 24"><path d="M5 19l1.5-4.5L17 4a2 2 0 013 3L9.5 17.5 5 19z"/><circle cx="19" cy="19" r="3.2"/></svg>
+    </button>
+  </div>
 
   <!-- popover selezione -->
   <div id="sel-pop" class="pop">
@@ -120,7 +164,7 @@
     <h2 id="panel-title">Note</h2>
     <button id="panel-close" class="btn-plain">Fine</button>
   </div>
-  <div class="panel-search"><input id="search-input" type="search" placeholder="Cerca nel libro" enterkeyhint="search"></div>
+  <div id="panel-search" class="panel-search"><input id="search-input" type="search" placeholder="Cerca nel libro" enterkeyhint="search"></div>
   <div id="panel-body" class="panel-body"></div>
 </aside>
 <div id="scrim" class="scrim"></div>
