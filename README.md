@@ -10,17 +10,30 @@ Libreria PDF personale per iPad e Mac. I file restano sul dispositivo (IndexedDB
    Su Mac (Safari): File → Aggiungi al Dock. Su Chrome: icona installa nella barra indirizzi.
 
 Il service worker mette in cache l'app e pdf.js: dopo la prima apertura funziona offline.
-Se il repo è privato, GitHub Pages richiede un piano a pagamento: in alternativa tieni il repo pubblico —
-i PDF non stanno nel repo, quindi resta solo il codice.
 
 ## Uso
 
 - **Aggiungi PDF**: `+` in alto, oppure trascina i file sulla finestra (Mac).
-- **Rinomina/elimina**: tieni premuto (iPad) o tasto destro (Mac) sulla copertina.
-- **Evidenzia**: seleziona il testo → scegli il colore. Tocca un'evidenziazione per cambiarla, aggiungere una nota o eliminarla.
+- **Rinomina/elimina**: tieni premuto (iPad) o tasto destro (Mac) sulla copertina — apre un menu con Rinomina/Elimina.
+  Lo stesso menu è raggiungibile anche tenendo premuto sul titolo dentro il lettore, per eliminare il libro aperto senza tornare allo scaffale.
+- **Evidenzia col testo**: seleziona il testo → scegli il colore. Tocca un'evidenziazione per cambiarla, aggiungere una nota o eliminarla.
+- **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Vedi sotto.
+- **Doppia pagina**: icona due pagine in alto — utile su iPad landscape e su Mac. Le pagine si accoppiano come in un libro (1 sola, poi 2-3, 4-5…).
+- **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Non c'è più zoom a pulsanti.
+- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire una mini barra di scorrimento. Altrimenti: swipe, frecce ← → da tastiera, doppio tocco per nascondere le barre.
 - **Note**: icona pagina in alto a destra — elenco per pagina, tocca per saltare.
 - **Cerca**: lente in alto (o ⌘F su Mac).
-- **Pagine**: frecce, slider, swipe, frecce ← → da tastiera. Doppio tocco sul foglio: nasconde le barre.
+
+## Apple Pencil
+
+- **Testo** — selezione col dito o col mouse, sempre disponibile anche a strumento di disegno attivo (la Pencil disegna, il dito seleziona).
+- **Evidenziatore** — tratto a fusione multiply, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
+- **Penna** — spessore variabile con la pressione della Pencil.
+- **Gomma** — trascina sul tratto da cancellare.
+- **Solo Pencil** (attivo di default) — il dito scorre/seleziona/pinch-zooma, solo la Pencil disegna. Disattivalo per disegnare anche col dito (in tal caso il dito smette di selezionare testo mentre uno strumento di disegno è attivo).
+- Annulla: pulsante in palette o ⌘Z. Tasti 1-4 per cambiare strumento.
+
+I tratti e le evidenziazioni sono salvati in coordinate relative alla pagina: restano al loro posto a qualsiasi zoom, in doppia pagina o su schermi diversi.
 
 ## Nota sui PDF
 
@@ -31,8 +44,8 @@ usa la stampa/esportazione in PDF quando l'app dell'editore lo consente.
 
 | file | ruolo |
 |---|---|
-| `index.html` | struttura libreria + lettore |
+| `index.html` | struttura libreria + lettore (doppia pagina, palette Pencil, badge pagina) |
 | `style.css` | tema chiaro/scuro, tipografia di sistema |
-| `app.js` | IndexedDB, libreria, rendering pdf.js, evidenziazioni, note, ricerca |
+| `app.js` | IndexedDB, libreria, rendering pdf.js a doppio riquadro, pinch-zoom, evidenziazioni, penna, note, ricerca |
 | `sw.js` | cache offline |
 | `manifest.webmanifest` | installazione come app |
