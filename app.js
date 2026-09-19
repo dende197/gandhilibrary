@@ -80,7 +80,7 @@ function renderGrid(){
     cover.className = 'cover';
     if (b.cover){
       const img = new Image();
-      img.src = URL.createObjectURL(b.cover);
+      img.src = URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover);
       img.alt = '';
       img.onload = () => URL.revokeObjectURL(img.src);
       cover.appendChild(img);
@@ -141,9 +141,10 @@ async function addFiles(files){
     const book = { id, title, file:f, cover:null, pages:0, page:1, added:Date.now(), opened:0 };
     try {
       const buf = await f.arrayBuffer();
+      book.file = buf; // ArrayBuffer avoids WebKit Blob/File persistence failures.
       const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
-      book.pages = doc.numPages;
-      book.cover = await makeCover(doc);
+      try {book.pages = doc.numPages;book.cover = await (await makeCover(doc))?.arrayBuffer();}
+      finally {await doc.destroy();}
     } catch { toast(`Non riesco a leggere ${f.name}`); }
     await DB.put('books', book);
   }
@@ -179,8 +180,10 @@ async function openBook(id){
   $('#btn-spread').classList.remove('is-on');
   setTool('testo'); $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('reader');
-  const buf = await b.file.arrayBuffer();
+  const buf = b.file instanceof ArrayBuffer ? b.file.slice(0) : await b.file.arrayBuffer();
+  const previousDoc=R.doc;
   R.doc = await pdfjsLib.getDocument({ data: buf }).promise;
+  if(previousDoc && previousDoc!==R.doc) await previousDoc.destroy();
   if (!b.pages){ b.pages = R.doc.numPages; await DB.put('books', b); }
   R.marks = await DB.byBook(id);
   R.ink = await DB.byBook(id, 'ink');
@@ -199,7 +202,10 @@ function computePages(n){
 
 let renderVersion = 0;
 async function renderSpread(n, preserve = false){
-  const scroll = {left:$('#stage').scrollLeft, top:$('#stage').scrollTop};
+  stopMotion();
+  const oldWidth = $('#spread').offsetWidth;
+  const oldHeight = $('#spread').offsetHeight;
+  const center = {x:($('#stage').clientWidth/2-camera.x)/R.zoom, y:($('#stage').clientHeight/2-camera.y)/R.zoom};
   cancelAnimationFrame(zoomFrame); zoomFrame=0;
   stopSharpen();
   const version = ++renderVersion;
@@ -214,7 +220,11 @@ async function renderSpread(n, preserve = false){
   await Promise.all(SLOTS.map((slot, i) => renderSlot(slot, pages[i] ?? null, twoUp, version)));
 
   if (version !== renderVersion) return;
-  layoutZoom();
+  if (preserve && oldWidth && oldHeight){
+    camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;
+    camera.y=$('#stage').clientHeight/2-center.y*($('#spread').offsetHeight/oldHeight)*R.zoom;
+    layoutZoom();
+  }else resetView(false);
   if (R.zoom > 1) sharpenTimer = setTimeout(() => sharpenPages().catch(() => {}), 250);
   const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
   $('#page-badge').textContent = `${label} di ${total}`;
@@ -225,9 +235,9 @@ async function renderSpread(n, preserve = false){
   $('#pp-slider').value = pages[0];
   $('#pp-prev').disabled = pages[0] === 1;
   $('#pp-next').disabled = (pages[1] || pages[0]) === total;
+  $('#nav-prev').disabled = pages[0] === 1;
+  $('#nav-next').disabled = (pages[1] || pages[0]) === total;
 
-  $('#stage').scrollTop = preserve ? scroll.top : 0;
-  $('#stage').scrollLeft = preserve ? scroll.left : 0;
   R.book.page = n;
   DB.put('books', R.book);
 }
@@ -247,25 +257,29 @@ async function renderSlot(slot, pageNum, twoUp, version){
   const vp = page.getViewport({ scale });
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  slot.canvas.width = Math.floor(vp.width * dpr);
-  slot.canvas.height = Math.floor(vp.height * dpr);
-  slot.canvas.style.width = Math.floor(vp.width) + 'px';
-  slot.canvas.style.height = Math.floor(vp.height) + 'px';
+  const canvas=document.createElement('canvas');
+  canvas.className='canvas';
+  canvas.width = Math.floor(vp.width * dpr);
+  canvas.height = Math.floor(vp.height * dpr);
+  canvas.style.width = Math.floor(vp.width) + 'px';
+  canvas.style.height = Math.floor(vp.height) + 'px';
   slot.wrap.style.width = Math.floor(vp.width) + 'px';
   slot.wrap.style.height = Math.floor(vp.height) + 'px';
 
-  const ctx = slot.canvas.getContext('2d');
+  const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   slot.task = page.render({ canvasContext: ctx, viewport: vp });
   await slot.task.promise.catch(() => {});
   if (version !== renderVersion) return;
 
+  slot.canvas.replaceWith(canvas);slot.canvas=canvas;slot.density=dpr;
   slot.text.innerHTML = '';
   slot.text.style.width = slot.canvas.style.width;
   slot.text.style.height = slot.canvas.style.height;
+  slot.text.style.setProperty('--scale-factor',scale);
   const tc = await page.getTextContent();
   if (version !== renderVersion) return;
-  await pdfjsLib.renderTextLayer({ textContent: tc, container: slot.text, viewport: vp, textDivs: [] }).promise;
+  await pdfjsLib.renderTextLayer({ textContentSource: tc, container: slot.text, viewport: vp, textDivs: [] }).promise;
 
   if (version !== renderVersion) return;
   slot.ink.setAttribute('width', Math.floor(vp.width));
@@ -340,7 +354,7 @@ function selectionRects(){
 
 function placePop(pop, rect){
   pop.classList.add('is-on');
-  const st = $('#stage').getBoundingClientRect();
+  const st = $('#reader').getBoundingClientRect();
   const w = pop.offsetWidth, h = pop.offsetHeight;
   let left = rect.left - st.left + rect.width/2 - w/2;
   let top = rect.top - st.top - h - 10;
@@ -439,7 +453,7 @@ const isDrawTool = () => R.tool === 'hl' || R.tool === 'pen';
 
 function inkDown(e, slot){
   if (live || erasing || pinch || !slot.page) return;
-  stopSharpen();
+  stopMotion();stopSharpen();
   if (R.tool === 'testo'){
     if (e.pointerType !== 'pen') return;
     setTool('hl');
@@ -456,7 +470,10 @@ function inkDown(e, slot){
   el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width / R.zoom);
   if (R.tool === 'hl') el.setAttribute('class','hl');
   slot.ink.appendChild(el);
-  live = { el, box, px:[], pts:[], pointerId:e.pointerId, tool:R.tool, color:R.color, size:R.size, hits:new Set() };
+  const preview=document.createElementNS(SVGNS,'g');
+  preview.setAttribute('fill',COLORS[R.color]);preview.setAttribute('opacity','.32');preview.setAttribute('stroke','none');
+  slot.ink.appendChild(preview);
+  live = { el, preview, box, frame:0, px:[], pts:[], pointerId:e.pointerId, pointerType:e.pointerType, tool:R.tool, color:R.color, size:R.size, hits:new Set() };
   liveSlot = slot;
   inkMove(e, slot);
   slot.wrap.setPointerCapture?.(e.pointerId);
@@ -502,26 +519,47 @@ function inkMove(e, slot){
     const last = live.px[live.px.length-1];
     if (last && Math.hypot(x-last[0], y-last[1]) < 1.2) continue;
     live.px.push([x,y]);
-    live.pts.push([x/live.box.width, y/live.box.height, ev.pressure || .5]);
+    live.pts.push([clamp(x/live.box.width,0,1),clamp(y/live.box.height,0,1),ev.pressure || .5]);
+    if(live.tool==='hl') collectTextHits(slot);
   }
-  live.el.setAttribute('d', smoothPath(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom])));
-  if (live.tool === 'hl') collectTextHits(slot);
+  if(!live.frame) live.frame=requestAnimationFrame(paintInk);
 }
 
+function hitRects(stroke){
+  const box=stroke.box;
+  return mergeHighlightRects([...stroke.hits].map(({r})=>[(r.left-box.left)/box.width,(r.top-box.top)/box.height,r.width/box.width,r.height/box.height]));
+}
+function paintInk(){
+  if(!live) return;live.frame=0;
+  if(live.tool==='hl' && live.hits.size){
+    live.el.style.display='none';
+    const fragment=document.createDocumentFragment();
+    for(const [x,y,w,h] of hitRects(live)){
+      const r=document.createElementNS(SVGNS,'rect');
+      r.setAttribute('x',x*live.box.width/R.zoom);r.setAttribute('y',(y+h*.12)*live.box.height/R.zoom);
+      r.setAttribute('width',w*live.box.width/R.zoom);r.setAttribute('height',h*.76*live.box.height/R.zoom);
+      fragment.appendChild(r);
+    }
+    live.preview.replaceChildren(fragment);
+  }else live.el.setAttribute('d',smoothPath(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom])));
+}
 function cancelInk(){
-  live?.el.remove(); live=null; liveSlot=null; erasing=false;
+  if(live){cancelAnimationFrame(live.frame);live.el.remove();live.preview.remove();} live=null; liveSlot=null; erasing=false;
 }
 async function inkUp(e){
   if (erasing === e?.pointerId) erasing = false;
   if (live && e && e.pointerId !== live.pointerId) return;
   if (!live) return;
-  const { el, pts, tool, color, size, hits } = live, slot = liveSlot; live = null; liveSlot = null;
+  if(e) inkMove(e,liveSlot);
+  cancelAnimationFrame(live.frame);
+  const rects=hitRects(live);
+  const { el, preview, pts, tool, color, size, hits } = live, slot = liveSlot; live = null; liveSlot = null;
+  preview.remove();
   if (tool === 'hl' && hits.size){
-    const box=slot.wrap.getBoundingClientRect();
     const spans=[...hits].sort((a,b)=>a.order-b.order);
     const m={id:uid(),book:R.book.id,page:slot.page,color,note:'',created:Date.now(),
       text:spans.map(hit=>hit.text).join(''),
-      rects:spans.map(hit=>{const r=hit.r;return [(r.left-box.left)/box.width,(r.top-box.top)/box.height,r.width/box.width,r.height/box.height];})};
+      rects};
     el.remove(); R.marks.push(m); R.undo.push({act:'mark',s:m}); drawMarksFor(slot); await DB.put('marks',m); return;
   }
   if (pts.length < 2){ el.remove(); return; }
@@ -540,6 +578,12 @@ async function eraseAt(e, slot){
   const box = slot.wrap.getBoundingClientRect();
   const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
   const rx = 14 / box.width;
+  for(const m of R.marks.filter(m=>m.page===slot.page)){
+    if(m.rects.some(([mx,my,mw,mh])=>x>=mx-rx && x<=mx+mw+rx && y>=my-14/box.height && y<=my+mh+14/box.height)){
+      R.marks=R.marks.filter(k=>k.id!==m.id);R.undo.push({act:'restore-mark',s:m});
+      drawMarksFor(slot);await DB.del('marks',m.id);
+    }
+  }
   for (const s of R.ink.filter(k => k.page === slot.page)){
     const hit = s.pts.some(([px,py],i) => {
       if (Math.hypot(px-x, py-y) < rx + s.w/2) return true;
@@ -559,6 +603,7 @@ async function eraseAt(e, slot){
 async function inkUndo(){
   const u = R.undo.pop();
   if (!u) return;
+  if (u.act === 'restore-mark'){R.marks.push(u.s);await DB.put('marks',u.s);const slot=findSlot(u.s.page);if(slot) drawMarksFor(slot);return;}
   if (u.act === 'mark'){ R.marks=R.marks.filter(m=>m.id!==u.s.id); await DB.del('marks',u.s.id); const slot=findSlot(u.s.page); if(slot) drawMarksFor(slot); return; }
   if (u.act === 'add'){ R.ink = R.ink.filter(k => k.id !== u.s.id); await DB.del('ink', u.s.id); }
   else { R.ink.push(u.s); await DB.put('ink', u.s); }
@@ -570,6 +615,7 @@ function updateFingerDrawClass(){
 }
 
 function setTool(t){
+  cancelInk();
   R.tool = t;
   document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.classList.toggle('is-on', b.dataset.tool === t));
   $('#ink-bar').dataset.tool = t;
@@ -661,6 +707,7 @@ $('#grid').addEventListener('scroll', () => {
 }, { passive:true });
 
 $('#btn-back').onclick = () => {
+  stopMotion(); stopSharpen(); cancelInk();
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('library'); loadLibrary();
@@ -683,8 +730,12 @@ $('#page-form').onsubmit = e => {
   const n = $('#pp-number').valueAsNumber;
   if (Number.isInteger(n) && n >= 1 && n <= R.doc.numPages) { hidePops(); renderSpread(n); }
 };
-$('#zoom-reset').onclick = () => zoomAt(1, innerWidth / 2, innerHeight / 2);
+$('#zoom-reset').onclick = () => resetView();
 $('#pp-slider').onchange = e => { $('#page-pop').classList.remove('is-on'); renderSpread(+e.target.value); };
+$('#exit-focus').onclick=()=>{$('#reader').classList.remove('bars-hidden');$('#btn-focus').setAttribute('aria-pressed','false');};
+$('#btn-focus').onclick=()=>{const on=$('#reader').classList.toggle('bars-hidden');$('#btn-focus').setAttribute('aria-pressed',on);};
+$('#nav-prev').onclick=()=>stepPage(-1);
+$('#nav-next').onclick=()=>stepPage(1);
 $('#pp-prev').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(-1); };
 $('#pp-next').onclick = () => { $('#page-pop').classList.remove('is-on'); stepPage(1); };
 
@@ -737,6 +788,7 @@ SLOTS.forEach(slot => {
   slot.text.addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
 });
 window.addEventListener('pointerup', inkUp);
+window.addEventListener('blur',()=>{cancelInk();stopMotion();pinch=null;});
 
 $('#sel-pop').addEventListener('click', async e => {
   const sw = e.target.closest('.swatch'), btn = e.target.closest('.pop-btn');
@@ -777,13 +829,6 @@ $('#stage').addEventListener('click', e => {
   if (e.target.closest('.mark') || e.target.closest('.pop') || e.target.closest('#page-badge')) return;
   if (window.getSelection().isCollapsed) hidePops();
 });
-let lastTap = 0;
-$('#stage').addEventListener('pointerdown', e => {
-  if (e.pointerType === 'pen' || R.tool !== 'testo') return;
-  const now = Date.now();
-  if (e.isPrimary && now - lastTap < 320) $('#reader').classList.toggle('bars-hidden');
-  lastTap = now;
-});
 
 document.addEventListener('keydown', e => {
   if (!$('#reader').classList.contains('is-active')) return;
@@ -799,42 +844,53 @@ document.addEventListener('keydown', e => {
   if (e.key === '4') setTool('erase');
 });
 
-/* swipe orizzontale per cambiare pagina (solo a un dito, mai durante il pinch) */
-let sx = null, sy = null;
-$('#stage').addEventListener('touchstart', e => {
-  sx = e.touches.length === 1 ? e.touches[0].clientX : null;
-  sy = e.touches.length === 1 ? e.touches[0].clientY : null;
-}, {passive:true});
-$('#stage').addEventListener('touchend', e => {
-  if (R.zoom > 1.01 || pinch || sx == null || e.touches.length !== 0 || !window.getSelection().isCollapsed || R.tool !== 'testo') return;
-  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPage(dx < 0 ? 1 : -1);
-  sx = sy = null;
-}, {passive:true});
-
-/* Keep the page DOM stable throughout a gesture. Coordinates belong to the spread. */
-let pinch = null, zoomFrame = 0, sharpenTimer, qualityTask = null, qualityVersion = 0;
-function stopSharpen(){ clearTimeout(sharpenTimer); qualityVersion++; qualityTask?.cancel(); qualityTask=null; }
-const touchDist = (a,b) => Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+/* A persistent camera: touch release never changes the coordinate system.
+   The page is centered only when opened, changed, or explicitly reset. */
+let pinch=null, pan=null, zoomFrame=0, motionFrame=0, sharpenTimer, qualityTask=null, qualityVersion=0;
+const camera={x:16,y:16};
+function stopSharpen(){clearTimeout(sharpenTimer);qualityVersion++;qualityTask?.cancel();qualityTask=null;}
+function stopMotion(){cancelAnimationFrame(motionFrame);motionFrame=0;pan=null;}
+function scheduleSharpen(){clearTimeout(sharpenTimer);sharpenTimer=setTimeout(()=>sharpenPages().catch(()=>{}),400);}
+const touchDist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
 function layoutZoom(){
-  const spread = $('#spread'), frame = $('#zoom-frame');
-  const w = spread.offsetWidth * R.zoom, h = spread.offsetHeight * R.zoom;
-  frame.style.width = `${w}px`; frame.style.height = `${h}px`;
-  spread.style.transform = `scale(${R.zoom})`;
-  $('#zoom-reset').textContent = `${Math.round(R.zoom * 100)}%`;
+  $('#spread').style.transform=`translate3d(${camera.x}px,${camera.y}px,0) scale(${R.zoom})`;
+  $('#zoom-reset').textContent=`${Math.round(R.zoom*100)}%`;
 }
-function zoomAt(z, x, y, anchor){
-  const stage = $('#stage'), spread = $('#spread');
-  const before = spread.getBoundingClientRect();
-  const point = anchor || {x:(x-before.left)/R.zoom, y:(y-before.top)/R.zoom};
-  R.zoom = clamp(z, .5, 4); layoutZoom();
-  const after = spread.getBoundingClientRect();
-  stage.scrollLeft += after.left + point.x * R.zoom - x;
-  stage.scrollTop += after.top + point.y * R.zoom - y;
-  clearTimeout(sharpenTimer); sharpenTimer = setTimeout(() => sharpenPages().catch(() => {}), 250);
+function paintCamera(){
+  if(!zoomFrame) zoomFrame=requestAnimationFrame(()=>{zoomFrame=0;layoutZoom();});
+}
+function resetView(resetZoom=true){
+  stopMotion();stopSharpen();pinch=null;
+  if(resetZoom) R.zoom=1;
+  camera.x=($('#stage').clientWidth-$('#spread').offsetWidth*R.zoom)/2;
+  camera.y=16;
+  layoutZoom();scheduleSharpen();
+}
+function zoomAt(z,x,y,anchor){
+  const rect=$('#stage').getBoundingClientRect();
+  const point=anchor || {x:(x-rect.left-camera.x)/R.zoom,y:(y-rect.top-camera.y)/R.zoom};
+  R.zoom=clamp(z,.5,4);
+  camera.x=x-rect.left-point.x*R.zoom;
+  camera.y=y-rect.top-point.y*R.zoom;
+  layoutZoom();scheduleSharpen();
+}
+function beginPan(t){
+  pan={id:t.identifier,x:t.clientX,y:t.clientY,startX:t.clientX,startY:t.clientY,time:performance.now(),vx:0,vy:0,moved:false};
+}
+function coast(p){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches || performance.now()-p.time>100) return;
+  let vx=clamp(p.vx,-2.5,2.5),vy=clamp(p.vy,-2.5,2.5),last=performance.now();
+  const tick=now=>{
+    const dt=Math.min(32,now-last);last=now;
+    const damping=Math.exp(-dt/180);vx*=damping;vy*=damping;
+    if(Math.hypot(vx,vy)<.02){motionFrame=0;return;}
+    camera.x+=vx*dt;camera.y+=vy*dt;layoutZoom();
+    motionFrame=requestAnimationFrame(tick);
+  };
+  motionFrame=requestAnimationFrame(tick);
 }
 async function sharpenPages(){
-  if(pinch || live) return;
+  if(pinch || pan || live) return;
   const job=++qualityVersion;
   qualityTask?.cancel();
   const version = renderVersion, zoom = R.zoom;
@@ -845,7 +901,8 @@ async function sharpenPages(){
     const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
     const vp = page.getViewport({scale});
     // Bound backing storage for Safari on large documents.
-    const density = Math.min((devicePixelRatio || 1) * zoom, 3, Math.sqrt(12000000/(vp.width*vp.height)));
+    const density = Math.min((devicePixelRatio || 1) * zoom, 3, Math.sqrt(6000000/(vp.width*vp.height)));
+    if(slot.density>=density*.95) continue;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
     qualityTask=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
@@ -853,47 +910,69 @@ async function sharpenPages(){
     if(job!==qualityVersion) return;
     qualityTask=null;
     if (version !== renderVersion || zoom !== R.zoom || pinch) return;
-    slot.canvas.width=canvas.width; slot.canvas.height=canvas.height;
-    slot.canvas.getContext('2d').drawImage(canvas,0,0);
+    canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;
+    slot.canvas.replaceWith(canvas);slot.canvas=canvas;slot.density=density;
   }
 }
-$('#stage').addEventListener('touchstart', e => {
-  if (live || erasing) { e.preventDefault(); return; }
-  if (e.touches.length === 2){
-    e.preventDefault(); stopSharpen(); sx = sy = null;
-    const x=(e.touches[0].clientX+e.touches[1].clientX)/2;
-    const y=(e.touches[0].clientY+e.touches[1].clientY)/2;
-    const rect=$('#spread').getBoundingClientRect();
-    pinch={left:rect.left,top:rect.top,x,y,z:R.zoom,d0:touchDist(...e.touches),zoom0:R.zoom,anchor:{x:(x-rect.left)/R.zoom,y:(y-rect.top)/R.zoom}};
-    window.getSelection().removeAllRanges(); hidePops();
+$('#stage').addEventListener('touchstart',e=>{
+  if(!R.doc) return;
+  stopMotion();stopSharpen();
+  if(live?.pointerType==='touch' && e.touches.length===2) cancelInk();
+  if(live || erasing){e.preventDefault();return;}
+  if(e.touches.length===2){
+    e.preventDefault();
+    const [a,b]=e.touches,rect=$('#stage').getBoundingClientRect();
+    const x=(a.clientX+b.clientX)/2,y=(a.clientY+b.clientY)/2;
+    pinch={d0:Math.max(1,touchDist(a,b)),zoom0:R.zoom,left:rect.left,top:rect.top,
+      anchor:{x:(x-rect.left-camera.x)/R.zoom,y:(y-rect.top-camera.y)/R.zoom}};
+    window.getSelection().removeAllRanges();hidePops();
+  }else if(e.touches.length===1 && !pinch) beginPan(e.touches[0]);
+},{passive:false});
+$('#stage').addEventListener('touchmove',e=>{
+  if(live || erasing){e.preventDefault();return;}
+  if(pinch && e.touches.length===2){
+    e.preventDefault();const [a,b]=e.touches;
+    R.zoom=clamp(pinch.zoom0*touchDist(a,b)/pinch.d0,.5,4);
+    camera.x=(a.clientX+b.clientX)/2-pinch.left-pinch.anchor.x*R.zoom;
+    camera.y=(a.clientY+b.clientY)/2-pinch.top-pinch.anchor.y*R.zoom;
+    paintCamera();
+  }else if(pan && e.touches.length===1){
+    const t=e.touches[0];if(t.identifier!==pan.id) return;
+    if(!window.getSelection().isCollapsed) return;
+    if(!pan.moved && Math.hypot(t.clientX-pan.startX,t.clientY-pan.startY)<5) return;
+    e.preventDefault();hidePops();
+    const now=performance.now(),dt=Math.max(8,now-pan.time),dx=t.clientX-pan.x,dy=t.clientY-pan.y;
+    pan.vx=dx/dt;pan.vy=dy/dt;pan.time=now;pan.x=t.clientX;pan.y=t.clientY;pan.moved=true;
+    camera.x+=dx;camera.y+=dy;paintCamera();
   }
-}, {passive:false});
-$('#stage').addEventListener('touchmove', e => {
-  if (live || erasing) { e.preventDefault(); return; }
-  if (!pinch || e.touches.length !== 2) return;
-  e.preventDefault();
-  const x=(e.touches[0].clientX+e.touches[1].clientX)/2;
-  const y=(e.touches[0].clientY+e.touches[1].clientY)/2;
-  pinch.z=clamp(pinch.zoom0*touchDist(...e.touches)/pinch.d0,.5,4); pinch.x=x;pinch.y=y;
-  if(!zoomFrame) zoomFrame=requestAnimationFrame(()=>{
-    zoomFrame=0;if(!pinch) return;
-    const p=pinch;
-    // Only a compositor transform while fingers move: no layout/scroll writes or reads.
-    $('#spread').style.transform=`translate3d(${p.x-p.left-p.anchor.x*p.z}px,${p.y-p.top-p.anchor.y*p.z}px,0) scale(${p.z})`;
-  });
-}, {passive:false});
-for (const type of ['touchend','touchcancel']) $('#stage').addEventListener(type, e=>{
-  if (pinch && e.touches.length<2) {
-    cancelAnimationFrame(zoomFrame);zoomFrame=0;
-    const p=pinch;pinch=null;
-    $('#spread').style.transform=`scale(${R.zoom})`;
-    zoomAt(p.z,p.x,p.y,p.anchor);sx=sy=null;
+},{passive:false});
+for(const type of ['touchend','touchcancel']) $('#stage').addEventListener(type,e=>{
+  const wasPinch=!!pinch;
+  if(pinch && e.touches.length<2){
+    pinch=null;cancelAnimationFrame(zoomFrame);zoomFrame=0;layoutZoom();scheduleSharpen();
+    // Continue dragging with the remaining finger without jumping.
+    if(e.touches.length===1 && type!=='touchcancel') beginPan(e.touches[0]);
   }
-}, {passive:true});
-$('#stage').addEventListener('wheel', e=>{
-  if (!e.ctrlKey || !R.doc) return;
-  e.preventDefault(); zoomAt(R.zoom*Math.exp(-e.deltaY*.01),e.clientX,e.clientY);
-}, {passive:false});
+  if(!e.touches.length){
+    const p=pan;pan=null;
+    if(!wasPinch && p?.moved && type!=='touchcancel') coast(p);
+    scheduleSharpen();
+  }
+},{passive:true});
+$('#stage').addEventListener('wheel',e=>{
+  if(!R.doc || live) return;
+  e.preventDefault();stopMotion();stopSharpen();
+  if(e.ctrlKey){
+    const rect=$('#stage').getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    const ax=(x-camera.x)/R.zoom,ay=(y-camera.y)/R.zoom;
+    R.zoom=clamp(R.zoom*Math.exp(-e.deltaY*.01),.5,4);
+    camera.x=x-ax*R.zoom;camera.y=y-ay*R.zoom;
+  }else{
+    const unit=e.deltaMode===1?16:e.deltaMode===2?$('#stage').clientHeight:1;
+    camera.x-=e.deltaX*unit;camera.y-=e.deltaY*unit;
+  }
+  paintCamera();scheduleSharpen();
+},{passive:false});
 
 let rs;
 window.addEventListener('resize', () => {

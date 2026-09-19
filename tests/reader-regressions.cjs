@@ -1,0 +1,132 @@
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const fs=require('fs');
+(async()=>{for(const engine of (process.env.TEST_WEBKIT ? [webkit] : [chromium])){
+const browser=await engine.launch({headless:true,executablePath:engine===chromium ? process.env.CHROME_BIN : undefined});const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true});
+const assert=require('node:assert/strict');
+const errors=[];if(process.env.TEST_DEBUG) page.on('console',m=>console.log(m.type(),m.text()));page.on('pageerror',e=>errors.push(e.message));
+if(process.env.PDFJS_TEST_DIR) await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({path:process.env.PDFJS_TEST_DIR+'/'+(r.request().url().includes('worker')?'pdf.worker.min.js':'pdf.min.js'),contentType:'application/javascript'}));
+await page.goto(process.env.TEST_URL || 'http://localhost:8765');
+// Desktop WebKit does not expose constructible Touch objects. Exercise the same
+// handlers with event properties; Chromium additionally receives browser touch input.
+await page.evaluate(()=>{window.testTouchEvent=(type,args)=>{const e=new Event(type,{cancelable:args.cancelable});for(const [key,value] of Object.entries(args)) if(key!=='cancelable') Object.defineProperty(e,key,{value});return e;};});
+
+const bytes=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 6 0 R>>endobj\n4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 6 0 R>>endobj\n6 0 obj<</Length 75>>stream\nBT /F1 20 Tf 50 700 Td (Apple Pencil highlight test) Tj 0 -40 Td (Second line) Tj ET\nendstream\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+await page.locator('#file-input').setInputFiles({name:'Prova.pdf',mimeType:'application/pdf',buffer:bytes});
+if(process.env.TEST_DEBUG){await page.waitForTimeout(3000);console.log('IMPORT',await page.locator('#toast').textContent(),errors);}
+await page.locator('.card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
+await page.locator('#page-badge').click();await page.locator('#pp-number').fill('2');await page.locator('#page-form button').click();await page.waitForFunction(()=>document.querySelector('#page-badge').textContent==='2 di 2');
+const results=await page.evaluate(async()=>{
+ const slot=SLOTS[0], el=slot.text.firstChild;
+ const before=slot.wrap.getBoundingClientRect(); const x=before.left+before.width/2,y=before.top+250;
+ const anchor={x:(x-before.left)/R.zoom,y:(y-before.top)/R.zoom};zoomAt(2,x,y);
+ const after=slot.wrap.getBoundingClientRect();
+ const drift=Math.hypot(after.left+anchor.x*R.zoom-x,after.top+anchor.y*R.zoom-y);
+ const stable=el===slot.text.firstChild;
+ const pg=await R.doc.getPage(slot.page),tc=await pg.getTextContent();
+ const expectedWidth=tc.items.find(i=>i.str).width*parseFloat(slot.wrap.style.width)/pg.getViewport({scale:1}).width*R.zoom;
+ const textWidthError=Math.abs(el.getBoundingClientRect().width-expectedWidth);
+ const r=el.getBoundingClientRect();setTool('hl');
+ const ev=(type,x)=>new PointerEvent(type,{pointerId:42,pointerType:'pen',clientX:x,clientY:r.top+r.height/2,pressure:.5,bubbles:true,cancelable:true});
+ // Synthetic capture has no active pointer; invoke drawing with a harmless capture stub.
+ const capture=slot.wrap.setPointerCapture;slot.wrap.setPointerCapture=()=>{};
+ inkDown(ev('pointerdown',r.left+3),slot);inkMove(ev('pointermove',r.right-3),slot);await inkUp(ev('pointerup',r.right-3));slot.wrap.setPointerCapture=capture;
+ const highlighted=R.marks.length===1 && (await DB.byBook(R.book.id)).length===1;
+ await inkUndo();const undone=R.marks.length===0;
+ await Promise.all([renderSpread(1),renderSpread(2)]);
+ return {drift,textWidthError,stable,highlighted,undone,page:R.page,slot:slot.page};
+});
+
+const gestures=await page.evaluate(async()=>{
+ zoomAt(1,500,350);stopSharpen();
+ const stage=$('#stage'),frame=$('#zoom-frame');const size=frame.style.width;
+ const touch=(id,x,y)=>({identifier:id,target:stage,clientX:x,clientY:y});
+ stage.dispatchEvent(testTouchEvent('touchstart',{touches:[touch(1,350,350),touch(2,650,350)],cancelable:true}));
+ stage.dispatchEvent(testTouchEvent('touchmove',{touches:[touch(1,200,350),touch(2,800,350)],cancelable:true}));
+ await new Promise(requestAnimationFrame);
+ const stableFrame=frame.style.width===size, preview=$('#spread').style.transform.includes('translate3d');
+ stage.dispatchEvent(testTouchEvent('touchend',{touches:[],changedTouches:[touch(1,200,350),touch(2,800,350)]}));
+ const committed=R.zoom===2;
+ const merged=mergeHighlightRects([[.1,.2,.02,.03],[.12,.2,.02,.03],[.1,.3,.02,.03]]);
+ const mark=document.createElement('div');mark.className='mark';document.body.append(mark);
+ const style=getComputedStyle(mark),transparent=+style.opacity<.5,square=style.borderRadius==='0px';mark.remove();
+ return {stableFrame,preview,committed,merged:merged.length,transparent,square};
+});console.log('gestures/highlights',gestures);
+if(!gestures.stableFrame||!gestures.preview||!gestures.committed||gestures.merged!==2||!gestures.transparent||!gestures.square)process.exitCode=1;
+
+console.log(engine.name(),results,errors);
+assert.ok(results.drift<.1 && results.textWidthError<1 && results.stable && results.highlighted && results.undone && results.slot===2);assert.deepEqual(errors,[]);
+
+// Off-center release at all edges, including zoom below fit width.
+const edges=await page.evaluate(async()=>{
+  const stage=$('#stage');const nextFrame=()=>new Promise(requestAnimationFrame);
+  const touch=(id,x,y)=>({identifier:id,target:stage,clientX:x,clientY:y});
+  let worstRelease=0,worstSettle=0;
+  for(const [cx,cy] of [[-40,100],[1060,300],[500,30],[500,760]]){
+    for(const ratio of [.55,1.03,2.5]){
+      resetView();stopSharpen();
+      const pair=(r)=>[touch(1,cx-100*r,cy),touch(2,cx+100*r,cy)];
+      stage.dispatchEvent(testTouchEvent('touchstart',{touches:pair(1),cancelable:true}));
+      stage.dispatchEvent(testTouchEvent('touchmove',{touches:pair(ratio),cancelable:true}));await nextFrame();
+      const before=$('#spread').getBoundingClientRect();
+      stage.dispatchEvent(testTouchEvent('touchend',{touches:[],changedTouches:pair(ratio)}));
+      const after=$('#spread').getBoundingClientRect();
+      await new Promise(r=>setTimeout(r,450));
+      const settled=$('#spread').getBoundingClientRect();
+      worstRelease=Math.max(worstRelease,Math.hypot(before.left-after.left,before.top-after.top));
+      worstSettle=Math.max(worstSettle,Math.hypot(before.left-settled.left,before.top-settled.top));
+    }
+  }
+  resetView();stopSharpen();
+  const currentPage=R.page;
+  stage.dispatchEvent(testTouchEvent('touchstart',{touches:[touch(1,400,300)],cancelable:true}));
+  stage.dispatchEvent(testTouchEvent('touchmove',{touches:[touch(1,530,360)],cancelable:true}));await nextFrame();
+  const moved={x:camera.x,y:camera.y};
+  stage.dispatchEvent(testTouchEvent('touchcancel',{touches:[],changedTouches:[touch(1,530,360)]}));
+  return {worstRelease,worstSettle,panned:camera.x===moved.x && camera.y===moved.y && camera.y===76,samePage:R.page===currentPage};
+});console.log('edge zoom and pan',edges);
+assert.ok(edges.worstRelease<.1 && edges.worstSettle<.1 && edges.panned && edges.samePage);
+
+const annotations=await page.evaluate(async()=>{
+  resetView();zoomAt(1.8,260,240);stopSharpen();setTool('hl');
+  const slot=SLOTS[0],r=slot.text.firstChild.getBoundingClientRect(), y=r.top+r.height/2;
+  const ev=(type,x)=>new PointerEvent(type,{pointerId:77,pointerType:'pen',clientX:x,clientY:y,pressure:.5,bubbles:true,cancelable:true});
+  const capture=slot.wrap.setPointerCapture;slot.wrap.setPointerCapture=()=>{};
+  inkDown(ev('pointerdown',r.left+1),slot);
+  const move=ev('pointermove',r.right-1);
+  Object.defineProperty(move,'getCoalescedEvents',{value:()=>[ev('pointermove',r.left+r.width*.25),ev('pointermove',r.left+r.width*.6),ev('pointermove',r.right-1)]});
+  inkMove(move,slot);await new Promise(requestAnimationFrame);
+  const preview=live.preview.firstChild.getBoundingClientRect();
+  await inkUp(ev('pointerup',r.right-1));
+  const saved=slot.mark.firstChild.getBoundingClientRect();
+  const m=R.marks.at(-1),id=R.book.id;
+  const previewDrift=Math.max(Math.abs(preview.x-saved.x),Math.abs(preview.y-saved.y),Math.abs(preview.width-saved.width),Math.abs(preview.height-saved.height));
+  const wholeText=m.text===slot.text.firstChild.textContent;
+  await eraseAt(ev('pointermove',r.left+r.width/2),slot);
+  const erased=!R.marks.some(k=>k.id===m.id);
+  await inkUndo();const restored=R.marks.some(k=>k.id===m.id);
+  inkDown(ev('pointerdown',r.left),slot);inkMove(ev('pointermove',r.left+20),slot);cancelInk();
+  const cancelled=R.marks.length===1 && !slot.ink.querySelector('g');
+  slot.wrap.setPointerCapture=capture;
+  await openBook(id);const persisted=R.marks.length===1 && R.marks[0].text===m.text;
+  return {previewDrift,wholeText,erased,restored,cancelled,persisted,rects:m.rects.length};
+});console.log('annotation lifecycle',annotations);
+assert.ok(annotations.previewDrift<.1 && annotations.wholeText && annotations.erased && annotations.restored && annotations.cancelled && annotations.persisted && annotations.rects===1);
+assert.deepEqual(errors,[]);
+if(engine===chromium){
+ const cdp=await page.context().newCDPSession(page);
+ await page.evaluate(()=>{resetView();setTool('testo');stopSharpen();});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:800,y:350,id:1},{x:1000,y:350,id:2}]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:815,y:350,id:1},{x:985,y:350,id:2}]});
+ await page.waitForTimeout(40);
+ const before=await page.locator('#spread').boundingBox();
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.waitForTimeout(500);
+ const after=await page.locator('#spread').boundingBox();
+ assert.ok(Math.abs(before.x-after.x)<.1 && Math.abs(before.y-after.y)<.1);
+ console.log('Browser touch input: stable release');
+ await cdp.detach();
+}
+if(process.env.TEST_SCREENSHOT) await page.screenshot({path:process.env.TEST_SCREENSHOT});
+await page.setViewportSize({width:390,height:844});await page.waitForTimeout(400);await page.locator('#page-badge').click();
+console.log('mobile',await page.locator('#page-pop').boundingBox());await browser.close();
+}})().catch(e=>{console.error(e);process.exit(1)});

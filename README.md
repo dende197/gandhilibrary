@@ -19,17 +19,17 @@ Il service worker mette in cache l'app e pdf.js: dopo la prima apertura funziona
 - **Evidenzia col testo**: seleziona il testo → scegli il colore. Tocca un'evidenziazione per cambiarla, aggiungere una nota o eliminarla.
 - **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Passando sul testo si salvano evidenziazioni selezionabili nel pannello Note; sulle scansioni senza testo resta disponibile il tratto libero. Vedi sotto.
 - **Doppia pagina**: icona due pagine in alto — utile su iPad landscape e su Mac. Le pagine si accoppiano come in un libro (1 sola, poi 2-3, 4-5…).
-- **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Non c'è più zoom a pulsanti.
-- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Altrimenti: swipe, frecce ← → da tastiera, doppio tocco per nascondere le barre.
+- **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Tocca la percentuale per tornare al 100% e ritrovare la pagina.
+- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Le frecce accanto al badge e i tasti ← → cambiano pagina. Trascinare un dito sposta il foglio senza cambiare pagina. Su tablet e desktop il pulsante Modalità lettura nasconde le barre.
 - **Note**: icona pagina in alto a destra — elenco per pagina, tocca per saltare.
 - **Cerca**: lente in alto (o ⌘F su Mac).
 
 ## Apple Pencil
 
 - **Testo** — selezione col dito o col mouse, sempre disponibile anche a strumento di disegno attivo (la Pencil disegna, il dito seleziona).
-- **Evidenziatore** — segue i caratteri del testo attraversati dalla Pencil e salva il testo nelle note; in assenza di testo usa un tratto a fusione multiply, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
+- **Evidenziatore** — segue i caratteri del testo attraversati dalla Pencil e salva il testo nelle note; in assenza di testo usa un tratto trasparente con estremità squadrate, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
 - **Penna** — spessore variabile con la pressione della Pencil.
-- **Gomma** — trascina sul tratto da cancellare.
+- **Gomma** — cancella tratti ed evidenziazioni di testo; Annulla li ripristina.
 - **Solo Pencil** (attivo di default) — il dito scorre/seleziona/pinch-zooma, solo la Pencil disegna. Disattivalo per disegnare anche col dito (in tal caso il dito smette di selezionare testo mentre uno strumento di disegno è attivo).
 - Annulla: pulsante in palette o ⌘Z. Tasti 1-4 per cambiare strumento.
 
@@ -52,6 +52,16 @@ usa la stampa/esportazione in PDF quando l'app dell'editore lo consente.
 
 ## Verifica delle modifiche al lettore
 
-Verificati su Chrome con PDF di prova: ancoraggio dello zoom (scarto 0 pixel), stabilità del livello testo, cambio pagina rapido, selettore numerico, evidenziazione tramite eventi penna, persistenza in IndexedDB e annullamento. Layout controllato a 1024×768 e 390×844. Le prove simulate non sostituiscono una verifica su iPad fisico con Apple Pencil, in particolare per palm rejection e latenza.
+Verificati su Chrome e WebKit con PDF di prova: ancoraggio dello zoom (scarto 0 pixel), stabilità del livello testo, cambio pagina rapido, selettore numerico, evidenziazione tramite eventi penna, persistenza in IndexedDB e annullamento. Layout controllato a 1024×768 e 390×844. Le prove simulate non sostituiscono una verifica su iPad fisico con Apple Pencil, in particolare per palm rejection e latenza.
 
 Lo zoom mantiene la geometria della pagina durante il gesto e aggiorna la risoluzione del canvas dopo una pausa, con un limite di memoria. Il pulsante percentuale ripristina il 100%. I PDF scansionati senza livello testo supportano evidenziazioni libere, senza OCR.
+
+## Regressioni del lettore
+
+La posizione è conservata in un unico sistema di coordinate per zoom, trascinamento e rilascio. Nessun ricentraggio automatico al termine del gesto: il centro viene ripristinato solo aprendo/cambiando pagina o toccando la percentuale. L'evidenziatore mostra le stesse bande durante il tratto e dopo il salvataggio, include tutti i campioni della penna e supporta cancellazione/annullamento.
+
+Per ripetere i controlli, installare Playwright nell'ambiente di sviluppo, avviare un server statico sulla porta 8765 e lanciare `node tests/reader-regressions.cjs`. Variabili opzionali: `TEST_URL`, `CHROME_BIN`, `TEST_WEBKIT=1`, `PLAYWRIGHT_MODULE`; `PDFJS_TEST_DIR` indica una cartella con pdf.min.js e pdf.worker.min.js versione 3.11.174 per test senza rete. Le dipendenze di test non sono necessarie per il sito.
+
+La suite verifica rilascio e assestamento dello zoom su tutti i margini, zoom sotto il 100%, trascinamento senza cambio pagina, continuità anteprima/salvataggio dell'evidenziatore, campioni penna raggruppati, gomma, annullamento, annullamento del gesto e persistenza alla riapertura.
+
+Il livello testo usa la scala del viewport PDF.js; i test confrontano la sua larghezza con le misure del PDF. Per i nuovi libri PDF e copertine sono salvati come ArrayBuffer, evitando errori di persistenza Blob/File riscontrati nel test WebKit; i libri preesistenti restano leggibili. I documenti temporanei delle copertine vengono liberati dopo l’importazione.

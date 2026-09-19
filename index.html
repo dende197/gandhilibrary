@@ -53,6 +53,7 @@
     </button>
     <div class="bar-title" id="r-title"></div>
     <div class="bar-group">
+      <button id="btn-focus" class="bar-btn" aria-label="Modalità lettura" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>
       <button id="btn-ink" class="bar-btn" aria-label="Strumenti Pencil">
         <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/></svg>
       </button>
@@ -86,9 +87,12 @@
   </div>
 
   </div>
+  <button id="exit-focus" class="focus-exit" aria-label="Mostra i controlli">Mostra controlli</button>
   <div class="reader-status">
+  <button id="nav-prev" class="nav-page" aria-label="Pagina precedente">‹</button>
   <button id="zoom-reset" class="zoom-badge" aria-label="Ripristina zoom">100%</button>
   <button id="page-badge" aria-expanded="false" aria-controls="page-pop" class="page-badge">1 di 1</button>
+  <button id="nav-next" class="nav-page" aria-label="Pagina successiva">›</button>
   </div>
   <div id="page-pop" class="pop page-pop">
     <button id="pp-prev" class="bar-btn" aria-label="Pagina precedente">
