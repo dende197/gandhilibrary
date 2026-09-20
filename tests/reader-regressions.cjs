@@ -82,9 +82,41 @@ const edges=await page.evaluate(async()=>{
   stage.dispatchEvent(testTouchEvent('touchmove',{touches:[touch(1,530,360)],cancelable:true}));await nextFrame();
   const moved={x:camera.x,y:camera.y};
   stage.dispatchEvent(testTouchEvent('touchcancel',{touches:[],changedTouches:[touch(1,530,360)]}));
-  return {worstRelease,worstSettle,panned:camera.x===moved.x && camera.y===moved.y && camera.y===76,samePage:R.page===currentPage};
+  return {worstRelease,worstSettle,panned:camera.x===moved.x && camera.y===moved.y && camera.y===16,samePage:R.page===currentPage};
 });console.log('edge zoom and pan',edges);
 assert.ok(edges.worstRelease<.1 && edges.worstSettle<.1 && edges.panned && edges.samePage);
+
+const paging=await page.evaluate(async()=>{
+ const stage=$('#stage');const touch=(id,x,y)=>({identifier:id,target:stage,clientX:x,clientY:y});
+ const wait=async()=>{while(pageTurning) await new Promise(r=>setTimeout(r,10));await new Promise(r=>setTimeout(r,170));};
+ const swipe=async(dx,cancel=false)=>{
+   const x=camera.x;
+   stage.dispatchEvent(testTouchEvent('touchstart',{touches:[touch(1,500,300)],cancelable:true}));
+   stage.dispatchEvent(testTouchEvent('touchmove',{touches:[touch(1,500+dx,304)],cancelable:true}));
+   await new Promise(requestAnimationFrame);
+   const fixed=camera.x===x;
+   stage.dispatchEvent(testTouchEvent(cancel?'touchcancel':'touchend',{touches:[],changedTouches:[touch(1,500+dx,304)]}));
+   await wait();return fixed;
+ };
+ let fixed=true,correct=true;
+ for(const z of [1,2]){
+   await renderSpread(1);zoomAt(z,480,320);stopSharpen();
+   fixed=(await swipe(-180))&&fixed;correct=correct&&R.page===2;
+   fixed=(await swipe(180))&&fixed;correct=correct&&R.page===1;
+   await swipe(180);correct=correct&&R.page===1;
+   await swipe(-180,true);correct=correct&&R.page===1;
+   await swipe(-10);correct=correct&&R.page===1;
+ }
+ await renderSpread(1);resetView();
+ stage.dispatchEvent(testTouchEvent('touchstart',{touches:[touch(1,400,300)],cancelable:true}));
+ stage.dispatchEvent(testTouchEvent('touchmove',{touches:[touch(1,403,180)],cancelable:true}));
+ await new Promise(requestAnimationFrame);
+ const vertical=camera.y<16 && R.page===1;
+ stage.dispatchEvent(testTouchEvent('touchcancel',{touches:[],changedTouches:[touch(1,403,180)]}));
+ const top=getComputedStyle($('#r-top')),lib=getComputedStyle($('.lib-head'));
+ const noBlur=(!top.backdropFilter||top.backdropFilter==='none') && (!top.webkitBackdropFilter||top.webkitBackdropFilter==='none') && top.filter==='none' && (!lib.backdropFilter||lib.backdropFilter==='none');
+ return {fixed,correct,vertical,noBlur};
+});console.log('swipe paging / headers',paging);assert.ok(Object.values(paging).every(Boolean));
 
 const annotations=await page.evaluate(async()=>{
   resetView();zoomAt(1.8,260,240);stopSharpen();setTool('hl');

@@ -20,7 +20,7 @@ Il service worker mette in cache l'app e pdf.js: dopo la prima apertura funziona
 - **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Passando sul testo si salvano evidenziazioni selezionabili nel pannello Note; sulle scansioni senza testo resta disponibile il tratto libero. Vedi sotto.
 - **Doppia pagina**: icona due pagine in alto — utile su iPad landscape e su Mac. Le pagine si accoppiano come in un libro (1 sola, poi 2-3, 4-5…).
 - **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Tocca la percentuale per tornare al 100% e ritrovare la pagina.
-- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Le frecce accanto al badge e i tasti ← → cambiano pagina. Trascinare un dito sposta il foglio senza cambiare pagina. Su tablet e desktop il pulsante Modalità lettura nasconde le barre.
+- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Le frecce accanto al badge e i tasti ← → cambiano pagina. Scorri un dito verso sinistra per la pagina successiva e verso destra per la precedente, anche con zoom attivo. Scorri verticalmente per leggere il foglio; usa due dita per zoomare e scegliere la zona ingrandita. Su tablet e desktop il pulsante Modalità lettura nasconde le barre.
 - **Note**: icona pagina in alto a destra — elenco per pagina, tocca per saltare.
 - **Cerca**: lente in alto (o ⌘F su Mac).
 
@@ -62,6 +62,8 @@ La posizione è conservata in un unico sistema di coordinate per zoom, trascinam
 
 Per ripetere i controlli, installare Playwright nell'ambiente di sviluppo, avviare un server statico sulla porta 8765 e lanciare `node tests/reader-regressions.cjs`. Variabili opzionali: `TEST_URL`, `CHROME_BIN`, `TEST_WEBKIT=1`, `PLAYWRIGHT_MODULE`; `PDFJS_TEST_DIR` indica una cartella con pdf.min.js e pdf.worker.min.js versione 3.11.174 per test senza rete. Le dipendenze di test non sono necessarie per il sito.
 
-La suite verifica rilascio e assestamento dello zoom su tutti i margini, zoom sotto il 100%, trascinamento senza cambio pagina, continuità anteprima/salvataggio dell'evidenziatore, campioni penna raggruppati, gomma, annullamento, annullamento del gesto e persistenza alla riapertura.
+La suite verifica rilascio e assestamento dello zoom su tutti i margini, zoom sotto il 100%, swipe orizzontale con cambio pagina, scorrimento verticale limitato al foglio, continuità anteprima/salvataggio dell'evidenziatore, campioni penna raggruppati, gomma, annullamento, annullamento del gesto e persistenza alla riapertura.
 
 Il livello testo usa la scala del viewport PDF.js; i test confrontano la sua larghezza con le misure del PDF. Per i nuovi libri PDF e copertine sono salvati come ArrayBuffer, evitando errori di persistenza Blob/File riscontrati nel test WebKit; i libri preesistenti restano leggibili. I documenti temporanei delle copertine vengono liberati dopo l’importazione.
+
+Gli swipe brevi o annullati non cambiano pagina. Il dito rimasto dopo un pinch non attiva un cambio pagina accidentale. Il nuovo foglio viene preparato fuori schermo e mostrato insieme a testo e annotazioni; la pagina precedente rimane visibile durante il caricamento. Barra superiore e intestazione della libreria sono opache, senza filtri di sfocatura.
