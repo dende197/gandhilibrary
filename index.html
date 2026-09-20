@@ -34,12 +34,23 @@
     </div>
   </header>
 
-  <div id="grid" class="grid"></div>
+  <div id="library-scroll" class="library-scroll">
+    <section class="shelf-section" aria-labelledby="catalog-title">
+      <h2 id="catalog-title">Libri inclusi</h2>
+      <p class="shelf-subtitle">Disponibili online · si caricano quando li apri</p>
+      <div id="catalog-grid" class="grid"></div>
+    </section>
+    <section class="shelf-section" aria-labelledby="personal-title">
+      <h2 id="personal-title">I tuoi PDF</h2>
+      <div id="grid" class="grid"></div>
 
   <div id="empty" class="empty">
-    <p class="empty-title">Nessun libro</p>
+    <p class="empty-title">Nessun PDF personale</p>
     <p class="empty-sub">Aggiungi i PDF dei tuoi libri. Restano sul dispositivo, non vengono caricati da nessuna parte.</p>
     <button id="btn-add-empty" class="btn-primary">Aggiungi PDF</button>
+  </div>
+
+    </section>
   </div>
 
   <input id="file-input" type="file" accept="application/pdf" multiple hidden>
@@ -69,6 +80,7 @@
     </div>
   </header>
 
+  <p id="reader-status" role="status"></p>
   <div id="stage" class="stage">
     <div id="zoom-frame"><div id="spread" class="spread">
       <div class="page-wrap" data-slot="0">
@@ -204,6 +216,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="book-storage.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

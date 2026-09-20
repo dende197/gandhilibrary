@@ -26,13 +26,13 @@ function fixture(){
  const engine=process.env.TEST_WEBKIT?webkit:chromium;
  const browser=await engine.launch({headless:true,executablePath:engine===chromium?process.env.CHROME_BIN:undefined});
  try{
-  const page=await browser.newPage({viewport:{width:1024,height:768},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block'});
+  const page=await browser.newPage({viewport:{width:1024,height:768},deviceScaleFactor:2,hasTouch:true,serviceWorkers:'block',reducedMotion:'no-preference'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   if(process.env.PDFJS_TEST_DIR)await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({path:process.env.PDFJS_TEST_DIR+'/'+(r.request().url().includes('worker')?'pdf.worker.min.js':'pdf.min.js'),contentType:'application/javascript'}));
   if(process.env.BEFORE_APP)await page.route('**/app.js',r=>r.fulfill({path:process.env.BEFORE_APP,contentType:'application/javascript'}));
   await page.goto(process.env.TEST_URL||'http://localhost:8765');
   await page.locator('#file-input').setInputFiles({name:'Performance.pdf',mimeType:'application/pdf',buffer:fixture()});
-  await page.locator('.card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
+  await page.locator('#grid .card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
   if(!process.env.BEFORE_APP)await page.waitForFunction(()=>PageStore.snapshot().keys.some(k=>k.startsWith('2:')),null,{timeout:15000});
   else await page.waitForTimeout(900);
   const benchmark=await page.evaluate(async()=>{
@@ -71,6 +71,7 @@ function fixture(){
    const during={moving:!!motionFrame,starts:window.canvasStarts,pending:PageStore.snapshot().pending};
    stopMotion();scheduleSharpen();return during;
   });
+  console.log('inertia',inertia);
   assert.ok(inertia.moving);assert.equal(inertia.starts,0,'No raster work while inertia is active');
   await page.waitForFunction(()=>window.canvasStarts>0,null,{timeout:15000});
   const interruption=await page.evaluate(async()=>{

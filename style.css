@@ -294,3 +294,15 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
 /* Header text is rendered at its native size, outside the transformed PDF layer. */
 #r-top,.bar-title,.lib-head h1{transform:none;opacity:1;will-change:auto;text-shadow:none;-webkit-font-smoothing:auto}
+
+/* A single scroll surface, with independent included and personal shelves. */
+.library-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(var(--safe-b) + 32px)}
+.shelf-section{max-width:1200px;margin:0 auto;padding-top:24px}
+.shelf-section h2{margin:0 22px;font:600 22px/1.25 ui-serif,"New York",Georgia,serif}
+.shelf-subtitle{margin:6px 22px 0;font-size:13px;color:var(--ink-2)}
+.shelf-section .grid{flex:none;overflow:visible;padding-bottom:24px;margin:0}
+.shelf-section .card{min-width:0}
+.shelf-section .cover{width:100%}
+#reader-status{display:none;position:absolute;top:45%;left:24px;right:24px;text-align:center;color:var(--ink-2);font-size:15px}
+#reader.is-loading #reader-status{display:block}
+#reader.is-loading #stage,#reader.is-loading .reader-status{visibility:hidden}

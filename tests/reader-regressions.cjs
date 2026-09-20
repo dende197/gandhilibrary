@@ -13,7 +13,8 @@ await page.evaluate(()=>{window.testTouchEvent=(type,args)=>{const e=new Event(t
 const bytes=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 6 0 R>>endobj\n4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 6 0 R>>endobj\n6 0 obj<</Length 75>>stream\nBT /F1 20 Tf 50 700 Td (Apple Pencil highlight test) Tj 0 -40 Td (Second line) Tj ET\nendstream\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF');
 await page.locator('#file-input').setInputFiles({name:'Prova.pdf',mimeType:'application/pdf',buffer:bytes});
 if(process.env.TEST_DEBUG){await page.waitForTimeout(3000);console.log('IMPORT',await page.locator('#toast').textContent(),errors);}
-await page.locator('.card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
+await page.locator('#grid .card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
+if(process.env.TEST_DEBUG)console.log('READER',await page.evaluate(()=>({classes:$('#reader').className,library:$('#library').className,style:getComputedStyle($('#page-badge')).visibility,rect:$('#page-badge').getBoundingClientRect().toJSON(),toast:$('#toast').textContent,doc:!!R.doc,openingVersion})) );
 await page.locator('#page-badge').click();await page.locator('#pp-number').fill('2');await page.locator('#page-form button').click();await page.waitForFunction(()=>document.querySelector('#page-badge').textContent==='2 di 2');
 const results=await page.evaluate(async()=>{
  const slot=SLOTS[0], el=slot.text.firstChild;

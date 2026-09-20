@@ -1,6 +1,6 @@
-const V = 'scaffale-v9';
+const V = 'scaffale-v10';
 const SHELL = [
-  './', './index.html', './style.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './style.css', './app.js', './book-storage.js', './library/catalog.json', './manifest.webmanifest',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable.png',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
@@ -13,6 +13,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Keep large PDFs and partial responses out of the app-shell cache.
+  const url=new URL(e.request.url);
+  if(e.request.headers.has('range') || /\.(pdf|bin)$/i.test(url.pathname))return;
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();

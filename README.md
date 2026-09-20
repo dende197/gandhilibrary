@@ -1,6 +1,6 @@
 # Scaffale
 
-Libreria PDF personale per iPad e Mac. I file restano sul dispositivo (IndexedDB), nessun server, nessun upload.
+Libreria PDF per iPad e Mac, con un catalogo incluso e uno scaffale personale. I PDF importati dall’utente restano sul dispositivo (IndexedDB) e non vengono caricati su server. I libri inclusi vengono invece scaricati da GitHub Pages quando aperti.
 
 ## Messa online (GitHub Pages)
 
@@ -9,7 +9,7 @@ Libreria PDF personale per iPad e Mac. I file restano sul dispositivo (IndexedDB
 3. Apri `https://<utente>.github.io/scaffale/` su iPad (Safari) → Condividi → **Aggiungi a Home**.
    Su Mac (Safari): File → Aggiungi al Dock. Su Chrome: icona installa nella barra indirizzi.
 
-Il service worker mette in cache l'app e pdf.js: dopo la prima apertura funziona offline.
+Il service worker mette in cache l’app e pdf.js. I PDF personali restano disponibili offline; quelli inclusi richiedono una connessione.
 
 ## Uso
 
@@ -79,3 +79,22 @@ Il precaricamento e l'aumento di nitidezza sono sospesi durante pinch, trascinam
 `node tests/reader-performance.cjs` esegue un benchmark con un PDF sintetico di 10 pagine e verifica riuso, aggiornamento delle annotazioni, cancellazione del precaricamento, limiti della memoria, doppia pagina, ridimensionamento e riapertura. Usa le stesse variabili della suite di regressione; `BEFORE_APP` permette di fornire una versione precedente di app.js per un confronto controllato.
 
 Nel confronto locale su Chrome a 1024×768 e densità 2, otto passaggi fra due pagine hanno richiesto circa 17 ms mediani senza cache e 1 ms con pagine già preparate; WebKit ha misurato circa 2 ms con cache. Si tratta del tempo di preparazione/aggiornamento della pagina, non della durata dell'animazione né di una misura dei frame su un iPad reale. Il test ha inoltre verificato zero nuovi rendering durante 600 ms di inerzia e nessun rendering aggiuntivo durante i passaggi fra pagine già in cache.
+
+
+## Librerie grandi e archiviazione a blocchi
+
+Il database versione 3 separa `bookMeta` (titoli, copertine già esistenti, posizione e altre informazioni leggere) da `bookChunks` (blocchi PDF da 4 MiB). Lo scaffale carica esclusivamente i metadati. Cambiare pagina o rinominare un libro scrive solo i metadati, senza ricopiare o risalvare il PDF.
+
+I libri della versione 2 vengono mantenuti: durante l’aggiornamento si costruisce il piccolo indice uno alla volta, senza caricare insieme tutti i documenti. Alla prima apertura di ogni vecchio libro, il file viene copiato in blocchi. Solo dopo una copia completa il riferimento viene aggiornato e il vecchio record viene rimosso, nella stessa transazione. Un’interruzione o spazio insufficiente lasciano disponibile l’originale; un nuovo tentativo può riprendere riscrivendo i blocchi. Questa conversione iniziale richiede tempo e spazio temporaneo aggiuntivo; le aperture successive accedono direttamente ai blocchi. Note e tratti mantengono gli stessi identificativi.
+
+Le nuove importazioni copiano un blocco alla volta e non aprono il documento né generano anteprime. Le copertine dei nuovi libri sono quindi tipografiche; le vecchie anteprime vengono conservate. PDF.js richiede gli intervalli necessari tramite `PDFDataRangeTransport`; la cache del trasporto conserva al massimo due blocchi (8 MiB), separatamente dalla memoria interna di PDF.js e dai canvas. Il documento attivo, il worker e i canvas vengono liberati tornando allo scaffale. Le pagine eliminate dalla cache rilasciano anche le risorse PDF quando non più in uso.
+
+## Catalogo incluso
+
+`library/catalog.json` contiene i 10 libri della sezione **Libri inclusi**, indipendente da **I tuoi PDF**. Nessun file del catalogo viene richiesto all’avvio. I due documenti oltre 100 MiB sono conservati senza alterazioni come parti binarie da 4 MiB; il trasporto richiama solo le parti necessarie. Gli altri documenti sono normali PDF. I progressi e le annotazioni sono personali e restano in IndexedDB. Rinomina ed eliminazione si applicano solo ai PDF personali.
+
+Il service worker conserva il catalogo e l’interfaccia, non i file PDF o i blocchi remoti. Le richieste parziali non passano nella cache dell’app. Gli originali forniti sono stati copiati senza aprirli, estrarne testo o generare miniature; i test usano esclusivamente documenti sintetici.
+
+`node tests/library-storage.cjs` prepara un database versione 2 con annotazioni, verifica l’aggiornamento, importa dieci file sintetici da 100 MiB, misura le letture/scritture, controlla riapertura, cancellazione, caricamento dei blocchi e separazione delle sezioni. `STORAGE_TEST_MB` riduce la dimensione dei singoli file per ambienti limitati. Le misure riguardano struttura e accesso ai dati, non la complessità grafica dei libri reali né la fluidità su un iPad fisico.
+
+Nella verifica locale da 1.000 MiB (dieci PDF sintetici da 100 MiB, oltre ai libri di prova migrati), sia Chromium sia WebKit hanno letto zero byte dei PDF per mostrare lo scaffale. L’apertura del documento campione ha richiesto due blocchi, 8 MiB complessivi; otto cambi pagina hanno scritto 1.377 byte di metadati e nessun blocco PDF. Il peso sintetico è ottenuto con uno stream inutilizzato: queste misure verificano l’archivio e non rappresentano i tempi di rendering di libri illustrati o scansionati.
