@@ -23,7 +23,7 @@ html,body{height:100%;margin:0;overscroll-behavior:none}
 body{
   background:var(--bg); color:var(--ink);
   font:400 17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
-  -webkit-font-smoothing:antialiased;
+  -webkit-font-smoothing:auto;
 }
 button,input,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
@@ -40,8 +40,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .lib-head.is-stuck::after{opacity:1}
 .lib-head-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .lib-head h1{margin:0;font:700 34px/1.1 ui-serif,"New York",Georgia,serif;letter-spacing:-.01em;
-  transform-origin:left center;transition:transform .24s cubic-bezier(.2,.8,.3,1)}
-.lib-head.is-stuck h1{transform:scale(.62)}
+  transition:none}
+.lib-head.is-stuck h1{transform:none}
 .btn-round{width:38px;height:38px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--accent)}
 .btn-round:active{transform:scale(.93)}
 .seg{display:inline-flex;gap:2px;margin:14px 0 4px;padding:2px;background:var(--fill);border-radius:9px}
@@ -83,15 +83,15 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .bar{
   position:absolute;left:0;right:0;z-index:20;display:flex;align-items:center;gap:8px;
   background:var(--bg-elev);backdrop-filter:none;-webkit-backdrop-filter:none;
-  transition:transform .25s cubic-bezier(.2,.8,.3,1),opacity .2s;
+  transition:none;
 }
-.bar-top{top:0;padding:calc(var(--safe-t) + 8px) 14px 8px;border-bottom:.5px solid var(--hair)}
-.bars-hidden .bar-top{transform:translateY(-105%);opacity:0}
+.bar-top{top:0;padding:calc(var(--safe-t) + 8px) 14px 8px;border-bottom:0}
+.bars-hidden .bar-top{visibility:hidden;pointer-events:none}
 .bar-btn{color:var(--accent);padding:6px;display:flex;align-items:center;gap:3px;border-radius:8px}
 .bar-btn-wide{font-size:16px}
 .bar-btn:disabled{color:var(--ink-3);opacity:.4}
 .bar-btn.is-on{background:var(--fill);color:var(--ink)}
-.bar-title{flex:1;text-align:center;font-size:14px;font-weight:500;color:var(--ink-2);
+.bar-title{flex:1;text-align:center;font-size:15px;line-height:44px;height:44px;font-weight:600;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;-webkit-user-select:none;user-select:none}
 .bar-group{display:flex;gap:2px}
 
@@ -253,7 +253,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #pp-slider{min-width:100px;min-height:36px}
 .ink-bar{max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center;border-radius:24px;gap:6px}
 .ink-colors .swatch{margin:7px}.ink-colors,.ink-tools,.ink-sizes{justify-content:center}
-.lib-head{max-width:1200px;width:100%;margin:auto;padding-top:calc(var(--safe-t) + 24px)}
+.lib-head{max-width:none;width:100%;margin:0;padding:calc(var(--safe-t) + 24px) max(22px,calc((100% - 1156px)/2)) 6px}
 .grid{width:100%;max-width:1200px;margin:auto;gap:32px 24px}.card p{text-align:center}.card h3{text-align:center}
 .btn-round{width:44px;height:44px}.seg-btn{min-height:38px}
 @media(max-width:600px){.bar-top{grid-template-columns:44px minmax(0,1fr) auto;padding-left:8px;padding-right:8px}.bar-btn-wide span{display:none}.bar-group{gap:0}.bar-title{padding:0;font-size:12px}.bar-btn{min-width:40px}.ink-sep{display:none}.ink-bar{width:max-content}.zoom-badge{right:8px;padding:0 10px}}
@@ -267,7 +267,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 /* Transparent, square-ended highlights keep the PDF glyphs visible in both themes. */
 .mark{border-radius:0;opacity:.32;mix-blend-mode:normal}
 .ink-layer .hl{stroke-linecap:butt;stroke-linejoin:miter;opacity:.32;mix-blend-mode:normal}
-.bar-top{background:var(--bg-elev);backdrop-filter:none;-webkit-backdrop-filter:none;isolation:isolate}
+.bar-top{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;isolation:auto}
 .ink-bar{background:var(--bg-elev);backdrop-filter:none;-webkit-backdrop-filter:none}
 .page-wrap{isolation:isolate}
 
@@ -288,6 +288,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 @media(max-width:600px){#btn-focus{display:none}}
 
 /* Opaque headers including the safe area: no blur, translucency or overlay. */
-#r-top,.lib-head,.lib-head.is-stuck{background:var(--bg-elev);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;box-shadow:none}
+#r-top,.lib-head,.lib-head.is-stuck{background:var(--bg);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;box-shadow:none}
 #r-top::before,#r-top::after{content:none}
 #zoom-frame{will-change:transform,opacity}
+
+/* Header text is rendered at its native size, outside the transformed PDF layer. */
+#r-top,.bar-title,.lib-head h1{transform:none;opacity:1;will-change:auto;text-shadow:none;-webkit-font-smoothing:auto}
