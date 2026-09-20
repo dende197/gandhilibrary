@@ -34,8 +34,8 @@ async function loadLibrary(){
 function sortBooks(list){
   const c = [...list];
   if (sort === 'title') c.sort((a,b) => a.title.localeCompare(b.title, 'it'));
-  else if (sort === 'added') c.sort((a,b) => b.added - a.added);
-  else c.sort((a,b) => (b.opened || b.added) - (a.opened || a.added));
+  else if (sort === 'added') c.sort((a,b) => (b.added || 0) - (a.added || 0));
+  else c.sort((a,b) => (b.opened || b.added || 0) - (a.opened || a.added || 0));
   return c;
 }
 
