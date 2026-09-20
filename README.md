@@ -67,3 +67,15 @@ La suite verifica rilascio e assestamento dello zoom su tutti i margini, zoom so
 Il livello testo usa la scala del viewport PDF.js; i test confrontano la sua larghezza con le misure del PDF. Per i nuovi libri PDF e copertine sono salvati come ArrayBuffer, evitando errori di persistenza Blob/File riscontrati nel test WebKit; i libri preesistenti restano leggibili. I documenti temporanei delle copertine vengono liberati dopo l’importazione.
 
 Gli swipe brevi o annullati non cambiano pagina. Il dito rimasto dopo un pinch non attiva un cambio pagina accidentale. Il nuovo foglio viene preparato fuori schermo e mostrato insieme a testo e annotazioni; la pagina precedente rimane visibile durante il caricamento. Barra superiore e intestazione della libreria sono opache, senza filtri di sfocatura.
+
+## Precaricamento e memoria del lettore
+
+Quando il lettore è fermo, prepara le pagine della schermata successiva e precedente (anche in doppia pagina). La cache conserva immagini e livelli testo già pronti: tornare su una pagina non richiede un nuovo rendering. Le annotazioni vengono sempre ricostruite dallo stato corrente, quindi modifiche e cancellazioni restano visibili anche sulle pagine in cache.
+
+La cache usa un ordine di utilizzo recente, al massimo 6 pagine e un budget di 16 milioni di pixel (circa 64 MB per i buffer RGBA, esclusi DOM, dati PDF e risorse del browser). Il limite può essere temporaneamente superato mentre le pagine correnti e quelle in preparazione devono coesistere; dopo il cambio vengono eliminate le voci meno recenti. Ogni nuovo canvas è limitato a circa 6 milioni di pixel. Dimensioni della finestra, layout e documento fanno parte dell'identità delle pagine, per evitare riusi errati.
+
+Il precaricamento e l'aumento di nitidezza sono sospesi durante pinch, trascinamento, inerzia, Pencil, rotellina, transizioni e quando l'app è nascosta. I lavori in corso vengono annullati e riprogrammati dopo almeno 400 ms di quiete; il browser può concedere ulteriore tempo inattivo. La preparazione indispensabile per una nuova pagina richiesta dall'utente ha priorità.
+
+`node tests/reader-performance.cjs` esegue un benchmark con un PDF sintetico di 10 pagine e verifica riuso, aggiornamento delle annotazioni, cancellazione del precaricamento, limiti della memoria, doppia pagina, ridimensionamento e riapertura. Usa le stesse variabili della suite di regressione; `BEFORE_APP` permette di fornire una versione precedente di app.js per un confronto controllato.
+
+Nel confronto locale su Chrome a 1024×768 e densità 2, otto passaggi fra due pagine hanno richiesto circa 17 ms mediani senza cache e 1 ms con pagine già preparate; WebKit ha misurato circa 2 ms con cache. Si tratta del tempo di preparazione/aggiornamento della pagina, non della durata dell'animazione né di una misura dei frame su un iPad reale. Il test ha inoltre verificato zero nuovi rendering durante 600 ms di inerzia e nessun rendering aggiuntivo durante i passaggi fra pagine già in cache.

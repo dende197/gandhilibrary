@@ -172,7 +172,97 @@ const SLOTS = [...document.querySelectorAll('#spread .page-wrap')].map(wrap => (
 const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[], pending:null,
             tool:'testo', color:'giallo', size:1, pencilOnly:true, undo:[] };
 
+/* Keep a small LRU of prepared canvases and text layers. Annotations stay live
+   and are redrawn from IndexedDB-backed state whenever a cached page is shown. */
+const PageStore = (()=>{
+  const entries=new Map(),pending=new Map();
+  const MAX_ENTRIES=6,MAX_PIXELS=16000000;
+  let doc=null,epoch=0,protectedKeys=new Set();
+  const stats={hits:0,renders:0,prefetched:0,evictions:0};
+  const abort=()=>new DOMException('Page preparation cancelled','AbortError');
+  const pixels=()=>[...entries.values()].reduce((n,v)=>n+v.canvas.width*v.canvas.height,0);
+  function key(n,twoUp){return `${n}:${twoUp?2:1}:${$('#stage').clientWidth}:${Math.min(devicePixelRatio||1,2)}`;}
+  function discard(job){
+    job.cancelled=true;job.task?.cancel();job.textTask?.cancel();
+    if(pending.get(job.key)===job) pending.delete(job.key);
+  }
+  function clear(){
+    epoch++;for(const job of pending.values()) discard(job);
+    for(const v of entries.values()) if(!v.canvas.isConnected){v.canvas.width=0;v.canvas.height=0;}
+    entries.clear();protectedKeys.clear();doc=R.doc;
+  }
+  function sync(){if(doc!==R.doc) clear();}
+  function trim(){
+    for(const [k,v] of entries){
+      if(entries.size<=MAX_ENTRIES && pixels()<=MAX_PIXELS) break;
+      if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
+      entries.delete(k);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
+    }
+  }
+  function protect(pages,twoUp){sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));}
+  function stopBackground(){for(const job of pending.values()) if(job.background) discard(job);}
+  async function get(n,twoUp,background=false){
+    sync();const k=key(n,twoUp);
+    if(entries.has(k)){const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;return view;}
+    if(pending.has(k)){
+      const job=pending.get(k);
+      if(!background) job.background=false;
+      return job.promise;
+    }
+    const job={key:k,epoch,doc:R.doc,background,cancelled:false,task:null,textTask:null,canvas:null};
+    const check=()=>{
+      if(job.cancelled || job.epoch!==epoch || job.doc!==R.doc || (job.background && readerBusy())) throw abort();
+    };
+    const stageWidth=$('#stage').clientWidth;
+    job.promise=(async()=>{
+      try{
+        await Promise.resolve();check();const page=await job.doc.getPage(n);check();
+        const base=page.getViewport({scale:1});
+        const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
+        const vp=page.getViewport({scale});
+        const density=Math.min(devicePixelRatio||1,2,Math.sqrt(6000000/(vp.width*vp.height)));
+        const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
+        canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
+        canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
+        check();stats.renders++;
+        job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
+        job.task.onContinue=resume=>{try{check();resume();}catch{discard(job);}};
+        await job.task.promise;check();
+        const tc=await page.getTextContent();check();
+        const text=document.createElement('div');text.className='text-layer';
+        text.style.width=canvas.style.width;text.style.height=canvas.style.height;text.style.setProperty('--scale-factor',scale);
+        job.textTask=pdfjsLib.renderTextLayer({textContentSource:tc,container:text,viewport:vp,textDivs:[]});
+        await job.textTask.promise;check();
+        const view={key:k,page:n,canvas,text,density,width:Math.floor(vp.width),height:Math.floor(vp.height)};
+        entries.set(k,view);if(job.background) stats.prefetched++;
+        trim();return view;
+      }catch(error){
+        if(job.canvas && !job.canvas.isConnected){job.canvas.width=0;job.canvas.height=0;}
+        throw error;
+      }finally{if(pending.get(k)===job) pending.delete(k);}
+    })();
+    pending.set(k,job);return job.promise;
+  }
+  function update(view,canvas,density){
+    if(!view) return;view.canvas=canvas;view.density=density;trim();
+  }
+  async function prefetch(){
+    if(readerBusy() || !R.doc) return;
+    const version=renderVersion;
+    for(const dir of [1,-1]){
+      const target=adjacentPage(dir),pages=computePages(target),twoUp=pages[1]!=null;
+      for(const n of pages.filter(Boolean)){
+        if(readerBusy() || version!==renderVersion) return;
+        await get(n,twoUp,true);
+      }
+    }
+  }
+  return {get,clear,protect,trim,stopBackground,prefetch,update,
+    snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
+})();
+
 async function openBook(id){
+  stopMotion();stopSharpen();PageStore.clear();
   const b = await DB.get('books', id);
   if (!b) return;
   R.book = b; R.page = b.page || 1; R.zoom = 1; R.spread = false;
@@ -216,17 +306,21 @@ async function renderSpread(n, preserve = false){
   const pages = computePages(n);
   R.page = pages[0];
   const twoUp = pages[1] != null;
+  PageStore.protect(pages,twoUp);
 
-  const commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));
+  let commits;
+  try{commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));}
+  catch(error){if(version!==renderVersion || error.name==='AbortError') return;throw error;}
 
   if (version !== renderVersion) return;
   commits.forEach(commit=>commit?.());
+  PageStore.trim();
   if (preserve && oldWidth && oldHeight){
     camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;
     camera.y=$('#stage').clientHeight/2-center.y*($('#spread').offsetHeight/oldHeight)*R.zoom;
     layoutZoom();
   }else resetView(false);
-  if (R.zoom > 1) sharpenTimer = setTimeout(() => sharpenPages().catch(() => {}), 250);
+  scheduleSharpen();
   const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
   $('#page-badge').textContent = `${label} di ${total}`;
   $('#pp-number').max = total;
@@ -243,48 +337,18 @@ async function renderSpread(n, preserve = false){
   DB.put('books', R.book);
 }
 
-async function renderSlot(slot, pageNum, twoUp, version){
-  if (slot.task) { try { slot.task.cancel(); } catch {} }
-  if (!pageNum) return ()=>{slot.wrap.style.display='none';slot.page=0;};
-
-  const page = await R.doc.getPage(pageNum);
-  if (version !== renderVersion) return;
-  const base = page.getViewport({ scale: 1 });
-  const gap = twoUp ? 18 : 0;
-  const avail = ($('#stage').clientWidth - 32 - gap) / (twoUp ? 2 : 1);
-  const fit = avail / base.width;
-  const scale = Math.max(0.2, fit);
-  const vp = page.getViewport({ scale });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-  const canvas=document.createElement('canvas');
-  canvas.className='canvas';
-  canvas.width = Math.floor(vp.width * dpr);
-  canvas.height = Math.floor(vp.height * dpr);
-  canvas.style.width = Math.floor(vp.width) + 'px';
-  canvas.style.height = Math.floor(vp.height) + 'px';
-
-
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  slot.task = page.render({ canvasContext: ctx, viewport: vp });
-  await slot.task.promise.catch(() => {});
-  if (version !== renderVersion) return;
-
-  const text=document.createElement('div');text.className='text-layer';
-  text.style.width=canvas.style.width;text.style.height=canvas.style.height;
-  text.style.setProperty('--scale-factor',scale);
-  const tc=await page.getTextContent();
+async function renderSlot(slot,pageNum,twoUp,version){
+  if(!pageNum) return ()=>{slot.wrap.style.display='none';slot.page=0;slot.view=null;};
+  const view=await PageStore.get(pageNum,twoUp);
   if(version!==renderVersion) return;
-  await pdfjsLib.renderTextLayer({textContentSource:tc,container:text,viewport:vp,textDivs:[]}).promise;
-  if(version!==renderVersion) return;
-  // Commit both pages, text and annotations together; keep the old spread visible while preparing.
   return ()=>{
+    const {canvas,text,width,height}=view;
     slot.wrap.style.display='';slot.wrap.style.width=canvas.style.width;slot.wrap.style.height=canvas.style.height;
-    slot.canvas.replaceWith(canvas);slot.canvas=canvas;slot.density=dpr;
-    slot.text.style.cssText=text.style.cssText;slot.text.replaceChildren(...text.childNodes);
-    slot.ink.setAttribute('width',Math.floor(vp.width));slot.ink.setAttribute('height',Math.floor(vp.height));
-    slot.ink.setAttribute('viewBox',`0 0 ${Math.floor(vp.width)} ${Math.floor(vp.height)}`);
+    if(slot.canvas!==canvas) slot.canvas.replaceWith(canvas);
+    if(slot.text!==text) slot.text.replaceWith(text);
+    slot.canvas=canvas;slot.text=text;slot.density=view.density;slot.view=view;
+    slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
+    slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
     slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
   };
 }
@@ -309,7 +373,7 @@ async function stepPage(dir){
     if(!reduced) await frame.animate([{transform:`translate3d(${dir*32}px,0,0)`,opacity:.75},
       {transform:'translate3d(0,0,0)',opacity:1}],{duration:160,easing:'cubic-bezier(.2,.8,.2,1)'}).finished;
   }catch(error){if(error.name!=='AbortError'){console.error(error);toast('Impossibile aprire la pagina');}}
-  finally{frame.style.transform='';$('#stage').setAttribute('aria-busy','false');pageTurning=false;}
+  finally{frame.style.transform='';$('#stage').setAttribute('aria-busy','false');pageTurning=false;scheduleSharpen();}
 
 }
 
@@ -562,14 +626,14 @@ function cancelInk(){
   if(live){cancelAnimationFrame(live.frame);live.el.remove();live.preview.remove();} live=null; liveSlot=null; erasing=false;
 }
 async function inkUp(e){
-  if (erasing === e?.pointerId) erasing = false;
+  if (erasing === e?.pointerId){erasing=false;scheduleSharpen();}
   if (live && e && e.pointerId !== live.pointerId) return;
   if (!live) return;
   if(e) inkMove(e,liveSlot);
   cancelAnimationFrame(live.frame);
   const rects=hitRects(live);
   const { el, preview, pts, tool, color, size, hits } = live, slot = liveSlot; live = null; liveSlot = null;
-  preview.remove();
+  preview.remove();scheduleSharpen();
   if (tool === 'hl' && hits.size){
     const spans=[...hits].sort((a,b)=>a.order-b.order);
     const m={id:uid(),book:R.book.id,page:slot.page,color,note:'',created:Date.now(),
@@ -722,7 +786,7 @@ $('#grid').addEventListener('scroll', () => {
 }, { passive:true });
 
 $('#btn-back').onclick = () => {
-  stopMotion(); stopSharpen(); cancelInk();
+  stopMotion(); stopSharpen(); cancelInk();PageStore.clear();
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('library'); loadLibrary();
@@ -798,9 +862,9 @@ SLOTS.forEach(slot => {
   slot.wrap.addEventListener('pointerdown', e => inkDown(e, slot));
   slot.wrap.addEventListener('pointermove', e => inkMove(e, slot));
   slot.wrap.addEventListener('pointerup', inkUp);
-  slot.wrap.addEventListener('pointercancel', e=>{if(e.pointerId===live?.pointerId || e.pointerId===erasing) cancelInk();});
-  slot.text.addEventListener('mouseup', () => setTimeout(onSelectionEnd, 10));
-  slot.text.addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
+  slot.wrap.addEventListener('pointercancel',e=>{if(e.pointerId===live?.pointerId || e.pointerId===erasing){cancelInk();scheduleSharpen();}});
+  slot.wrap.addEventListener('mouseup', () => setTimeout(onSelectionEnd, 10));
+  slot.wrap.addEventListener('touchend', () => setTimeout(onSelectionEnd, 260));
 });
 window.addEventListener('pointerup', inkUp);
 window.addEventListener('blur',()=>{cancelInk();stopMotion();pinch=null;});
@@ -877,14 +941,38 @@ function verticalMove(delta,bounds){
   else if(camera.y>bounds.max) camera.y=delta<0?Math.max(bounds.min,camera.y+delta):camera.y;
   else camera.y=target;
 }
-function stopSharpen(){clearTimeout(sharpenTimer);qualityVersion++;qualityTask?.cancel();qualityTask=null;}
+let idleHandle=null,wheelBusyUntil=0;
+function readerBusy(){
+  return !R.doc || !$('#reader').classList.contains('is-active') || document.hidden ||
+    !!(pinch || pan || live || erasing || motionFrame || zoomFrame || pageTurning) ||
+    performance.now()<wheelBusyUntil || swipeAnimation?.playState==='running';
+}
+function stopSharpen(){
+  clearTimeout(sharpenTimer);if(idleHandle!==null){window.cancelIdleCallback?.(idleHandle);idleHandle=null;}
+  qualityVersion++;qualityTask?.cancel();qualityTask=null;PageStore.stopBackground();
+}
 function stopMotion(){cancelAnimationFrame(motionFrame);motionFrame=0;pan=null;}
-function scheduleSharpen(){clearTimeout(sharpenTimer);sharpenTimer=setTimeout(()=>sharpenPages().catch(()=>{}),400);}
+function scheduleSharpen(){
+  clearTimeout(sharpenTimer);
+  if(idleHandle!==null){window.cancelIdleCallback?.(idleHandle);idleHandle=null;}
+  if(document.hidden || !$('#reader').classList.contains('is-active')) return;
+  sharpenTimer=setTimeout(()=>{
+    if(readerBusy()){scheduleSharpen();return;}
+    const run=async()=>{
+      idleHandle=null;
+      if(readerBusy()){scheduleSharpen();return;}
+      try{await sharpenPages();if(!readerBusy()) await PageStore.prefetch();}
+      catch(error){if(!['AbortError','RenderingCancelledException','AbortException'].includes(error.name)) console.warn('Preparazione pagine:',error);}
+    };
+    if(window.requestIdleCallback) idleHandle=requestIdleCallback(run,{timeout:1000});else run();
+  },400);
+}
 const touchDist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
 function layoutZoom(){
   $('#spread').style.transform=`translate3d(${camera.x}px,${camera.y}px,0) scale(${R.zoom})`;
   if(pan?.axis==='x') $('#zoom-frame').style.transform=`translate3d(${swipeOffset}px,0,0)`;
-  $('#zoom-reset').textContent=`${Math.round(R.zoom*100)}%`;
+  const label=`${Math.round(R.zoom*100)}%`;
+  if($('#zoom-reset').textContent!==label) $('#zoom-reset').textContent=label;
 }
 function paintCamera(){
   if(!zoomFrame) zoomFrame=requestAnimationFrame(()=>{zoomFrame=0;layoutZoom();});
@@ -916,22 +1004,22 @@ function coast(p){
   const tick=now=>{
     const dt=Math.min(32,now-last);last=now;
     const damping=Math.exp(-dt/180);vx*=damping;vy*=damping;
-    if(Math.hypot(vx,vy)<.02){motionFrame=0;return;}
+    if(Math.hypot(vx,vy)<.02){motionFrame=0;scheduleSharpen();return;}
     const before=camera.y;verticalMove(vy*dt,p.bounds);layoutZoom();
-    if(camera.y===before){motionFrame=0;return;}
+    if(camera.y===before){motionFrame=0;scheduleSharpen();return;}
     motionFrame=requestAnimationFrame(tick);
   };
   motionFrame=requestAnimationFrame(tick);
 }
 async function sharpenPages(){
-  if(pinch || pan || live) return;
+  if(readerBusy()) return;
   const job=++qualityVersion;
   qualityTask?.cancel();
   const version = renderVersion, zoom = R.zoom;
   for (const slot of SLOTS){
     if (!slot.page) continue;
     const page = await R.doc.getPage(slot.page);
-    if(job!==qualityVersion || version!==renderVersion || pinch) return;
+    if(job!==qualityVersion || version!==renderVersion || readerBusy()) return;
     const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
     const vp = page.getViewport({scale});
     // Bound backing storage for Safari on large documents.
@@ -940,12 +1028,14 @@ async function sharpenPages(){
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
     qualityTask=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
-    await qualityTask.promise;
+    const task=qualityTask;
+    task.onContinue=resume=>{if(job!==qualityVersion || readerBusy()) task.cancel();else resume();};
+    await task.promise;
     if(job!==qualityVersion) return;
     qualityTask=null;
-    if (version !== renderVersion || zoom !== R.zoom || pinch) return;
+    if (version !== renderVersion || zoom !== R.zoom || readerBusy()) return;
     canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;
-    slot.canvas.replaceWith(canvas);slot.canvas=canvas;slot.density=density;
+    slot.canvas.replaceWith(canvas);slot.canvas=canvas;slot.density=density;PageStore.update(slot.view,canvas,density);
   }
 }
 $('#stage').addEventListener('touchstart',e=>{
@@ -1012,7 +1102,7 @@ for(const type of ['touchend','touchcancel']) $('#stage').addEventListener(type,
 },{passive:true});
 $('#stage').addEventListener('wheel',e=>{
   if(!R.doc || live || pageTurning) return;
-  e.preventDefault();stopMotion();stopSharpen();
+  e.preventDefault();stopMotion();stopSharpen();wheelBusyUntil=performance.now()+220;
   if(e.ctrlKey){
     const rect=$('#stage').getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
     const ax=(x-camera.x)/R.zoom,ay=(y-camera.y)/R.zoom;
@@ -1032,7 +1122,8 @@ $('#stage').addEventListener('wheel',e=>{
 let rs;
 window.addEventListener('resize', () => {
   if (!R.doc) return;
-  clearTimeout(rs); rs = setTimeout(() => renderSpread(R.page, true), 200);
+  stopSharpen();
+  clearTimeout(rs);rs=setTimeout(()=>{PageStore.clear();renderSpread(R.page,true);},200);
 });
 
 /* trascina i PDF sulla finestra (Mac) */
@@ -1041,6 +1132,7 @@ document.addEventListener('drop', e => {
   if (e.dataTransfer?.files?.length) { show('library'); addFiles([...e.dataTransfer.files]); }
 });
 
+document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpen();else scheduleSharpen();});
 setTool('testo');
 loadLibrary();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
