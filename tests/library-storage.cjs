@@ -134,12 +134,12 @@ const engine=process.env.TEST_WEBKIT?webkit:chromium;
    try{
     const transport=new BookRangeTransport(book,e=>{throw e;});const delivered=[];
     transport.addRangeListener((begin,data)=>delivered.push({begin,data:[...data]}));transport.transportReady();
-    transport.requestDataRange(6,19);await transport.queue;
-    const cached=transport.cache.size;transport.abort();transport.requestDataRange(0,8);await transport.queue;
+    await transport.requestDataRange(6,19);
+    const cached=transport.cache.size;transport.abort();await transport.requestDataRange(0,8);
     return {reads,delivered,cached,afterAbort:transport.cache.size};
    }finally{window.fetch=fetchOriginal;}
   });
-  assert.deepEqual(range.delivered,[{begin:6,data:Array.from({length:13},(_,i)=>i+6)}]);assert.equal(range.cached,2);assert.equal(range.afterAbort,0);assert.equal(range.reads.length,3);
+  assert.deepEqual(range.delivered,[{begin:6,data:Array.from({length:13},(_,i)=>i+6)}]);assert.equal(range.cached,3);assert.equal(range.afterAbort,0);assert.equal(range.reads.length,3);
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.TEST_SCREENSHOT)await page.screenshot({path:process.env.TEST_SCREENSHOT});

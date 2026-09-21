@@ -154,9 +154,53 @@ const PageStore = (()=>{
     job.cancelled=true;job.task?.cancel();job.textTask?.cancel();
     if(pending.get(job.key)===job) pending.delete(job.key);
   }
+  function disposeText(view){
+    view.textDisposed=true;cancelAnimationFrame(view.textFrame);clearTimeout(view.textTimer);
+    view.textTask?.cancel();view.textTask=null;view.textState='cancelled';view.resolveText(false);
+    view.text.replaceChildren();
+  }
+  function prepareText(view){
+    if(view.textState!=='pending' || view.textDisposed)return view.textReady;
+    view.textState='queued';
+    const valid=()=>!view.textDisposed && view.epoch===epoch && view.doc===R.doc && entries.get(view.key)===view;
+    const whenQuiet=fn=>{
+      if(!valid())return;
+      if(readerBusy()){view.textTimer=setTimeout(()=>whenQuiet(fn),80);return;}
+      fn();
+    };
+    const run=async()=>{
+      try{
+        view.textState='loading';
+        const tc=await view.pdfPage.getTextContent();
+        if(!valid())return;
+        whenQuiet(async()=>{
+          try{
+            // Build offscreen, then publish the complete layer atomically.
+            const layer=view.text.cloneNode(false);
+            view.textTask=pdfjsLib.renderTextLayer({textContentSource:tc,container:layer,viewport:view.viewport,textDivs:[]});
+            await view.textTask.promise;
+            if(!valid())return;
+            whenQuiet(()=>{
+              const fragment=document.createDocumentFragment();
+              while(layer.firstChild)fragment.appendChild(layer.firstChild);
+              view.text.replaceChildren(fragment);view.textTask=null;view.textState='ready';view.resolveText(true);
+            });
+          }catch(error){fail(error);}
+        });
+      }catch(error){fail(error);}
+    };
+    const fail=error=>{
+      if(!valid())return;
+      view.textTask=null;view.textState='error';view.resolveText(false);
+      console.warn('Preparazione testo:',error);
+    };
+    // Give the committed canvas a paint opportunity before creating text DOM.
+    view.textFrame=requestAnimationFrame(()=>{view.textTimer=setTimeout(()=>whenQuiet(run),0);});
+    return view.textReady;
+  }
   function clear(){
     epoch++;for(const job of pending.values()) discard(job);
-    for(const v of entries.values()) if(!v.canvas.isConnected){v.canvas.width=0;v.canvas.height=0;}
+    for(const v of entries.values()){disposeText(v);if(!v.canvas.isConnected){v.canvas.width=0;v.canvas.height=0;}}
     entries.clear();protectedKeys.clear();doc=R.doc;
   }
   function sync(){if(doc!==R.doc) clear();}
@@ -164,7 +208,7 @@ const PageStore = (()=>{
     for(const [k,v] of entries){
       if(entries.size<=MAX_ENTRIES && pixels()<=MAX_PIXELS) break;
       if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
-      entries.delete(k);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
+      entries.delete(k);disposeText(v);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
       if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage.cleanup();
     }
   }
@@ -197,12 +241,11 @@ const PageStore = (()=>{
         job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
         job.task.onContinue=resume=>{try{check();resume();}catch{discard(job);}};
         await job.task.promise;check();
-        const tc=await page.getTextContent();check();
         const text=document.createElement('div');text.className='text-layer';
         text.style.width=canvas.style.width;text.style.height=canvas.style.height;text.style.setProperty('--scale-factor',scale);
-        job.textTask=pdfjsLib.renderTextLayer({textContentSource:tc,container:text,viewport:vp,textDivs:[]});
-        await job.textTask.promise;check();
-        const view={key:k,page:n,pdfPage:page,canvas,text,density,width:Math.floor(vp.width),height:Math.floor(vp.height)};
+        const view={key:k,page:n,pdfPage:page,canvas,text,density,width:Math.floor(vp.width),height:Math.floor(vp.height),
+          doc:job.doc,epoch:job.epoch,viewport:vp,textState:'pending',textDisposed:false,textTask:null,textFrame:0,textTimer:0};
+        view.textReady=new Promise(resolve=>{view.resolveText=resolve;});
         entries.set(k,view);if(job.background) stats.prefetched++;
         trim();return view;
       }catch(error){
@@ -226,7 +269,7 @@ const PageStore = (()=>{
       }
     }
   }
-  return {get,clear,protect,trim,stopBackground,prefetch,update,
+  return {get,clear,protect,trim,stopBackground,prefetch,update,prepareText,
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
@@ -351,7 +394,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
     slot.canvas=canvas;slot.text=text;slot.density=view.density;slot.view=view;
     slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
     slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
-    slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
+    slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);PageStore.prepareText(view);
   };
 }
 
@@ -542,6 +585,9 @@ function inkDown(e, slot){
     $('#btn-ink').classList.add('is-on');
   }
   if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+  if(R.tool==='hl' && slot.view?.textState!=='ready'){
+    e.preventDefault();toast(slot.view?.textState==='error'?'Testo non disponibile in questa pagina':'Il testo si sta preparando, riprova tra un istante');return;
+  }
   if (R.tool === 'erase'){ erasing = e.pointerId; slot.wrap.setPointerCapture?.(e.pointerId); e.preventDefault(); eraseAt(e, slot); return; }
   e.preventDefault();
   hidePops();
@@ -971,7 +1017,7 @@ function scheduleSharpen(){
     const run=async()=>{
       idleHandle=null;
       if(readerBusy()){scheduleSharpen();return;}
-      try{await sharpenPages();if(!readerBusy()) await PageStore.prefetch();}
+      try{await PageStore.prefetch();if(!readerBusy()) await sharpenPages();}
       catch(error){if(!['AbortError','RenderingCancelledException','AbortException'].includes(error.name)) console.warn('Preparazione pagine:',error);}
     };
     if(window.requestIdleCallback) idleHandle=requestIdleCallback(run,{timeout:1000});else run();

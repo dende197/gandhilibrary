@@ -106,17 +106,32 @@ const DB = (() => {
   return api;
 })();
 
-/* PDF.js asks for byte ranges. The transport keeps at most two 4 MB chunks; PDF.js manages its own buffers. */
+/* PDF.js asks for byte ranges. The transport retains up to eight 4 MB chunks; PDF.js manages its own buffers. */
 class BookRangeTransport extends pdfjsLib.PDFDataRangeTransport{
   constructor(book,onError){
     super(book.bytes,new Uint8Array(0));
-    this.book=book;this.onError=onError;this.cache=new Map();this.queue=Promise.resolve();
+    this.book=book;this.onError=onError;this.cache=new Map();this.pending=new Map();this.waiting=[];this.active=0;
+    this.maxCachedChunks=8;this.maxConcurrentChunks=4;
     this.controller=new AbortController();this.stopped=false;
   }
-  async chunk(index){
-    if(this.cache.has(index)){
-      const data=this.cache.get(index);this.cache.delete(index);this.cache.set(index,data);return data;
+  pump(){
+    while(!this.stopped && this.active<this.maxConcurrentChunks && this.waiting.length){
+      const job=this.waiting.shift();this.active++;
+      this.readChunk(job.index).then(job.resolve,job.reject).finally(()=>{
+        this.active--;this.pending.delete(job.index);this.pump();
+      });
     }
+  }
+  chunk(index){
+    if(this.stopped)return Promise.reject(new DOMException('Aborted','AbortError'));
+    if(this.cache.has(index)){
+      const data=this.cache.get(index);this.cache.delete(index);this.cache.set(index,data);return Promise.resolve(data);
+    }
+    if(this.pending.has(index))return this.pending.get(index);
+    const promise=new Promise((resolve,reject)=>this.waiting.push({index,resolve,reject}));
+    this.pending.set(index,promise);this.pump();return promise;
+  }
+  async readChunk(index){
     let data;
     if(this.book.parts){
       const res=await fetch(this.book.parts[index],{signal:this.controller.signal});
@@ -131,11 +146,12 @@ class BookRangeTransport extends pdfjsLib.PDFDataRangeTransport{
     const expected=Math.min(this.book.chunkSize,this.book.bytes-index*this.book.chunkSize);
     if(data.length!==expected)throw new Error('Dimensione del PDF non valida');
     this.cache.set(index,data);
-    while(this.cache.size>2)this.cache.delete(this.cache.keys().next().value);
+    while(this.cache.size>this.maxCachedChunks)this.cache.delete(this.cache.keys().next().value);
     return data;
   }
+
   requestDataRange(begin,end){
-    this.queue=this.queue.then(async()=>{
+    return (async()=>{
       if(this.stopped)return;
       const data=new Uint8Array(end-begin),size=this.book.chunkSize;
       for(let offset=begin;offset<end;){
@@ -144,11 +160,16 @@ class BookRangeTransport extends pdfjsLib.PDFDataRangeTransport{
         data.set(chunk.subarray(start,start+length),offset-begin);offset+=length;
       }
       if(!this.stopped)this.onDataRange(begin,data);
-    }).catch(error=>{if(!this.stopped){this.abort();this.onError(error);}});
+    })().catch(error=>{if(!this.stopped){this.abort();this.onError(error);}});
   }
-  abort(){this.stopped=true;this.controller.abort();this.cache.clear();}
+  abort(){
+    this.stopped=true;this.controller.abort();this.cache.clear();
+    for(const job of this.waiting.splice(0))job.reject(new DOMException('Aborted','AbortError'));
+    this.pending.clear();
+  }
 }
 function bookSource(book,onError){
+  // Keep HTTP ranges enabled; disabling streaming makes disableAutoFetch effective.
   if(book.url)return {url:book.url,disableStream:true,disableAutoFetch:true,rangeChunkSize:65536};
   return {range:new BookRangeTransport(book,onError),disableStream:true,disableAutoFetch:true,rangeChunkSize:65536};
 }

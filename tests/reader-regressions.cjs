@@ -17,6 +17,7 @@ await page.locator('#grid .card').first().click();await page.waitForFunction(()=
 if(process.env.TEST_DEBUG)console.log('READER',await page.evaluate(()=>({classes:$('#reader').className,library:$('#library').className,style:getComputedStyle($('#page-badge')).visibility,rect:$('#page-badge').getBoundingClientRect().toJSON(),toast:$('#toast').textContent,doc:!!R.doc,openingVersion})) );
 await page.locator('#page-badge').click();await page.locator('#pp-number').fill('2');await page.locator('#page-form button').click();await page.waitForFunction(()=>document.querySelector('#page-badge').textContent==='2 di 2');
 const results=await page.evaluate(async()=>{
+ await SLOTS[0].view.textReady;
  const slot=SLOTS[0], el=slot.text.firstChild;
  const before=slot.wrap.getBoundingClientRect(); const x=before.left+before.width/2,y=before.top+250;
  const anchor={x:(x-before.left)/R.zoom,y:(y-before.top)/R.zoom};zoomAt(2,x,y);
@@ -121,6 +122,7 @@ const paging=await page.evaluate(async()=>{
 
 const annotations=await page.evaluate(async()=>{
   resetView();zoomAt(1.8,260,240);stopSharpen();setTool('hl');
+  await SLOTS[0].view.textReady;
   const slot=SLOTS[0],r=slot.text.firstChild.getBoundingClientRect(), y=r.top+r.height/2;
   const ev=(type,x)=>new PointerEvent(type,{pointerId:77,pointerType:'pen',clientX:x,clientY:y,pressure:.5,bubbles:true,cancelable:true});
   const capture=slot.wrap.setPointerCapture;slot.wrap.setPointerCapture=()=>{};
