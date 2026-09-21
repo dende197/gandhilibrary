@@ -7,6 +7,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const COLORS = { giallo:'#ffd83d', verde:'#5fd67f', blu:'#69b6ff', rosa:'#ff8fb4' };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+function isCancellation(err){
+  if(!err) return true;
+  if(err.name === 'AbortError' || err.name === 'RenderingCancelledException' || err.name === 'AbortException') return true;
+  if(typeof err.message === 'string' && (err.message.includes('cancelled') || err.message.includes('abort') || err.message.includes('Page preparation cancelled'))) return true;
+  return false;
+}
+
 /* ---------------- Utilità UI ---------------- */
 let toastT;
 function toast(msg){
@@ -144,7 +151,7 @@ const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[],
    and are redrawn from IndexedDB-backed state whenever a cached page is shown. */
 const PageStore = (()=>{
   const entries=new Map(),pending=new Map();
-  const MAX_ENTRIES=10,MAX_PIXELS=20000000;
+  const MAX_ENTRIES=16,MAX_PIXELS=32000000;
   let doc=null,epoch=0,protectedKeys=new Set();
   const stats={hits:0,renders:0,prefetched:0,evictions:0};
   const abort=()=>new DOMException('Page preparation cancelled','AbortError');
@@ -218,10 +225,9 @@ const PageStore = (()=>{
   }
   function protect(pages,twoUp){sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));}
   function stopBackground(){for(const job of pending.values()) if(job.background) discard(job);}
-  function cancelExcept(pages){
-    const keep = new Set(pages.filter(Boolean));
+  function cancelFar(currentPage, range = 4){
     for(const job of pending.values()){
-      if(!keep.has(job.page)) discard(job);
+      if(Math.abs(job.page - currentPage) > range) discard(job);
     }
   }
   function isReady(n,twoUp){
@@ -237,7 +243,7 @@ const PageStore = (()=>{
     }
     const job={key:k,page:n,epoch,doc:R.doc,background,cancelled:false,task:null,textTask:null,canvas:null};
     const check=()=>{
-      if(job.cancelled || job.epoch!==epoch || job.doc!==R.doc || (job.background && readerBusy())) throw abort();
+      if(job.cancelled || job.epoch!==epoch || job.doc!==R.doc) throw abort();
     };
     const stageWidth=$('#stage').clientWidth;
     job.promise=(async()=>{
@@ -271,21 +277,23 @@ const PageStore = (()=>{
   function update(view,canvas,density){
     if(!view) return;view.canvas=canvas;view.density=density;trim();
   }
-  async function prefetch(){
+  let lastPrefetchDir = 1;
+  async function prefetch(dir = lastPrefetchDir){
     if(!R.doc) return;
+    lastPrefetchDir = dir;
     const version=renderVersion;
-    // Prefetch ±2 pages for rapid turning
-    for(let depth=1;depth<=2;depth++){
-      for(const dir of [1,-1]){
-        let from=R.page;
-        for(let d=0;d<depth;d++) from=adjacentPage(dir,from);
-        const pages=computePages(from),twoUp=pages[1]!=null;
-        for(const n of pages.filter(Boolean)){
-          if(version!==renderVersion) return;
-          const k=key(n,twoUp);
-          if(entries.has(k)||pending.has(k)) continue;
-          try{await get(n,twoUp,true);}catch(e){}
-        }
+    const steps = dir >= 0 ? [1, 2, 3, 4, -1] : [-1, -2, -3, 1];
+    for(const step of steps){
+      if(version!==renderVersion) return;
+      let from=R.page;
+      const s = Math.sign(step);
+      for(let i=0; i<Math.abs(step); i++) from=adjacentPage(s,from);
+      const pages=computePages(from),twoUp=pages[1]!=null;
+      for(const n of pages.filter(Boolean)){
+        if(version!==renderVersion) return;
+        const k=key(n,twoUp);
+        if(entries.has(k)||pending.has(k)) continue;
+        try{await get(n,twoUp,true);}catch(e){if(!isCancellation(e)) console.warn(e);}
       }
     }
   }
@@ -295,7 +303,7 @@ const PageStore = (()=>{
     const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;
     return view;
   }
-  return {get,getSync,clear,protect,trim,stopBackground,cancelExcept,isReady,prefetch,update,prepareText,
+  return {get,getSync,clear,protect,trim,stopBackground,cancelFar,isReady,prefetch,update,prepareText,
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
@@ -406,7 +414,7 @@ async function renderSpread(n, preserve = false){
 
   let commits;
   try{commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));}
-  catch(error){if(version!==renderVersion || error.name==='AbortError') return;throw error;}
+  catch(error){if(version!==renderVersion || isCancellation(error)) return;throw error;}
 
   if (version !== renderVersion) return;
   commits.forEach(commit=>commit?.());
@@ -418,7 +426,7 @@ async function renderSpread(n, preserve = false){
   }else resetView(false);
   scheduleSharpen();
   updatePageUI(n);
-  PageStore.prefetch();
+  PageStore.prefetch(1);
 
   R.book.page = n;
   debouncedSave();
@@ -436,7 +444,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
     slot.canvas=canvas;slot.text=text;slot.density=view.density;slot.view=view;
     slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
     slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
-    slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);PageStore.prepareText(view);
+    slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
   };
 }
 
@@ -458,7 +466,7 @@ function stepPage(dir){
 }
 
 /* Attempt a fully synchronous page swap when cached. Returns true if successful. */
-function trySyncSwap(pages, twoUp){
+function trySyncSwap(pages, twoUp, dir = 1){
   if(!pages.filter(Boolean).every(p => PageStore.isReady(p, twoUp))) return false;
   // All pages are in cache — perform synchronous commit without any async work
   const version = ++renderVersion;
@@ -482,10 +490,9 @@ function trySyncSwap(pages, twoUp){
   updatePageUI(R.page);
   R.book.page = R.page;
   debouncedSave();
-  // Defer text prep and prefetch to idle
+  // Keep prefetching upcoming pages in background
   requestAnimationFrame(()=>{
-    for(const slot of SLOTS) if(slot.view) PageStore.prepareText(slot.view);
-    PageStore.prefetch();
+    PageStore.prefetch(dir);
   });
   return true;
 }
@@ -499,57 +506,67 @@ function triggerPageTurn(dir){
   const twoUp = destPages[1] != null;
   const allReady = destPages.filter(Boolean).every(p => PageStore.isReady(p, twoUp));
 
-  // Fast path: synchronous cache swap — zero delay, zero async overhead
-  if(allReady){
-    clearTimeout(pageChangeTimer);
-    clearTimeout(rapidTimer);
-    pageTurning = false;
-    cancelInk();
-    PageStore.cancelExcept(destPages);
-    if(trySyncSwap(destPages, twoUp)){
-      scheduleSharpen();
-      return;
-    }
-  }
+  clearTimeout(pageChangeTimer);
+  clearTimeout(rapidTimer);
 
   const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const start = swipeOffset;
   swipeOffset = 0;
 
+  // Fast path: synchronous cache swap — instant, zero lag
+  if(allReady){
+    pageTurning = false;
+    cancelInk();
+    if(trySyncSwap(destPages, twoUp, dir)){
+      if (!reduced && (start !== 0 || dir !== 0)) {
+        frame.style.transition = 'none';
+        frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
+        requestAnimationFrame(() => {
+          frame.style.transition = 'transform 0.12s cubic-bezier(.16, 1, .3, 1)';
+          frame.style.transform = 'translate3d(0,0,0)';
+          setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
+        });
+      } else {
+        frame.style.transform = '';
+      }
+      scheduleSharpen();
+      return;
+    }
+  }
+
+  // Not in cache: start slide transition and render immediately (0ms delay!)
   if (!reduced) {
     frame.style.transition = 'none';
-    frame.style.transform = `translate3d(${start || (dir > 0 ? 14 : -14)}px,0,0)`;
+    frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
     requestAnimationFrame(() => {
-      frame.style.transition = 'transform 0.1s cubic-bezier(.2,.8,.2,1)';
+      frame.style.transition = 'transform 0.12s cubic-bezier(.16, 1, .3, 1)';
       frame.style.transform = 'translate3d(0,0,0)';
-      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 110);
+      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
     });
   } else {
     frame.style.transform = '';
   }
 
-  clearTimeout(pageChangeTimer);
-  clearTimeout(rapidTimer);
   pageTurning = true;
-  PageStore.cancelExcept(destPages);
+  PageStore.cancelFar(targetPage, 4);
 
-  // Coalesce rapid non-cached turns: wait a short window for more input before rendering
-  rapidTimer = setTimeout(async () => {
-    const dest = targetPage;
-    $('#stage').setAttribute('aria-busy','true');
-    try{
+  const dest = targetPage;
+  $('#stage').setAttribute('aria-busy','true');
+  (async () => {
+    try {
       await renderSpread(dest);
-    }catch(error){
-      if(error.name!=='AbortError'){
+      PageStore.prefetch(dir);
+    } catch(error) {
+      if(!isCancellation(error)){
         console.error(error);
         toast('Impossibile aprire la pagina');
       }
-    }finally{
+    } finally {
       $('#stage').setAttribute('aria-busy','false');
       pageTurning = false;
       scheduleSharpen();
     }
-  }, 60);
+  })();
 }
 
 function findSlot(page){ return SLOTS.find(s => s.page === page); }
@@ -1145,7 +1162,7 @@ function readerBusy(){
 }
 function stopSharpen(){
   clearTimeout(sharpenTimer);if(idleHandle!==null){window.cancelIdleCallback?.(idleHandle);idleHandle=null;}
-  qualityVersion++;qualityTask?.cancel();qualityTask=null;PageStore.stopBackground();
+  qualityVersion++;qualityTask?.cancel();qualityTask=null;
 }
 function stopMotion(){cancelAnimationFrame(motionFrame);motionFrame=0;pan=null;}
 function scheduleSharpen(){
@@ -1157,11 +1174,12 @@ function scheduleSharpen(){
     const run=async()=>{
       idleHandle=null;
       if(readerBusy()){scheduleSharpen();return;}
+      for(const slot of SLOTS) if(slot.view) PageStore.prepareText(slot.view);
       try{await PageStore.prefetch();if(!readerBusy()) await sharpenPages();}
-      catch(error){if(!['AbortError','RenderingCancelledException','AbortException'].includes(error.name)) console.warn('Preparazione pagine:',error);}
+      catch(error){if(!isCancellation(error)) console.warn('Preparazione pagine:',error);}
     };
     if(window.requestIdleCallback) idleHandle=requestIdleCallback(run,{timeout:1000});else run();
-  },400);
+  },350);
 }
 const touchDist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
 function layoutZoom(){
