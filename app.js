@@ -195,7 +195,7 @@ const PageStore = (()=>{
       console.warn('Preparazione testo:',error);
     };
     // Give the committed canvas a paint opportunity before creating text DOM.
-    view.textFrame=requestAnimationFrame(()=>{view.textTimer=setTimeout(()=>whenQuiet(run),0);});
+    view.textFrame=requestAnimationFrame(()=>{view.textTimer=setTimeout(()=>whenQuiet(run),140);});
     return view.textReady;
   }
   function clear(){
@@ -224,6 +224,9 @@ const PageStore = (()=>{
       if(!keep.has(job.page)) discard(job);
     }
   }
+  function isReady(n,twoUp){
+    sync();return entries.has(key(n,twoUp));
+  }
   async function get(n,twoUp,background=false){
     sync();const k=key(n,twoUp);
     if(entries.has(k)){const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;return view;}
@@ -243,7 +246,7 @@ const PageStore = (()=>{
         const base=page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page.getViewport({scale});
-        const density=Math.min(devicePixelRatio||1,2,Math.sqrt(6000000/(vp.width*vp.height)));
+        const density=Math.min(devicePixelRatio||1,1.35,Math.sqrt(2600000/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
@@ -269,17 +272,19 @@ const PageStore = (()=>{
     if(!view) return;view.canvas=canvas;view.density=density;trim();
   }
   async function prefetch(){
-    if(readerBusy() || !R.doc) return;
+    if(!R.doc) return;
     const version=renderVersion;
     for(const dir of [1,-1]){
-      const target=adjacentPage(dir),pages=computePages(target),twoUp=pages[1]!=null;
+      const target=adjacentPage(dir,R.page),pages=computePages(target),twoUp=pages[1]!=null;
       for(const n of pages.filter(Boolean)){
-        if(readerBusy() || version!==renderVersion) return;
-        await get(n,twoUp,true);
+        if(version!==renderVersion) return;
+        const k=key(n,twoUp);
+        if(entries.has(k)||pending.has(k)) continue;
+        try{await get(n,twoUp,true);}catch(e){}
       }
     }
   }
-  return {get,clear,protect,trim,stopBackground,cancelExcept,prefetch,update,prepareText,
+  return {get,clear,protect,trim,stopBackground,cancelExcept,isReady,prefetch,update,prepareText,
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
@@ -396,6 +401,7 @@ async function renderSpread(n, preserve = false){
   }else resetView(false);
   scheduleSharpen();
   updatePageUI(n);
+  PageStore.prefetch();
 
   R.book.page = n;
   DB.put('bookMeta', bookMetadata(R.book)).catch(()=>toast('Posizione non salvata: controlla lo spazio disponibile'));
@@ -441,13 +447,18 @@ function triggerPageTurn(dir){
   const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const start = swipeOffset;
   swipeOffset = 0;
+
+  const destPages = computePages(targetPage);
+  const twoUp = destPages[1] != null;
+  const allReady = destPages.filter(Boolean).every(p => PageStore.isReady(p, twoUp));
+
   if (!reduced) {
     frame.style.transition = 'none';
-    frame.style.transform = `translate3d(${start || (dir > 0 ? 14 : -14)}px,0,0)`;
+    frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
     requestAnimationFrame(() => {
-      frame.style.transition = 'transform 0.12s cubic-bezier(.2,.8,.2,1)';
+      frame.style.transition = 'transform 0.13s cubic-bezier(.2,.8,.2,1)';
       frame.style.transform = 'translate3d(0,0,0)';
-      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
+      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 140);
     });
   } else {
     frame.style.transform = '';
@@ -455,8 +466,10 @@ function triggerPageTurn(dir){
 
   clearTimeout(pageChangeTimer);
   pageTurning = true;
-  PageStore.cancelExcept(computePages(targetPage));
+  PageStore.cancelExcept(destPages);
 
+  // If already pre-rendered in cache (which proactive prefetch ensures), execute with zero delay (0ms)!
+  const delay = allReady ? 0 : 35;
   pageChangeTimer = setTimeout(async () => {
     const dest = targetPage;
     $('#stage').setAttribute('aria-busy','true');
@@ -472,7 +485,7 @@ function triggerPageTurn(dir){
       pageTurning = false;
       scheduleSharpen();
     }
-  }, 45);
+  }, delay);
 }
 
 function findSlot(page){ return SLOTS.find(s => s.page === page); }
@@ -1193,8 +1206,8 @@ $('#stage').addEventListener('touchmove',e=>{
     if(pan.axis==='x'){
       // Horizontal gestures turn pages at every zoom. They never alter camera.x.
       if(!pan.fromPinch){
-        const dir=totalX<0?1:-1,canTurn=computePages(adjacentPage(dir))[0]!==R.page;
-        swipeOffset=Math.tanh(totalX/260)*(canTurn?76:18);
+        const dir=totalX<0?1:-1,canTurn=computePages(adjacentPage(dir, R.page))[0]!==R.page;
+        swipeOffset=canTurn ? Math.sign(totalX)*Math.min(Math.abs(totalX)*0.85, 140) : Math.tanh(totalX/180)*24;
       }
     }else verticalMove(dy,pan.bounds);
     paintCamera();
@@ -1212,8 +1225,8 @@ for(const type of ['touchend','touchcancel']) $('#stage').addEventListener(type,
     if(p?.axis==='x'){
       cancelAnimationFrame(zoomFrame);zoomFrame=0;
       const dx=p.x-p.startX,dy=p.y-p.startY;
-      const flick=Math.abs(dx)>24 && Math.abs(p.vx)>.45 && performance.now()-p.time<100;
-      if(!p.fromPinch && !wasPinch && type!=='touchcancel' && Math.abs(dx)>Math.abs(dy)*1.25 && (Math.abs(dx)>64 || flick)) stepPage(dx<0?1:-1);
+      const flick=Math.abs(dx)>20 && Math.abs(p.vx)>.35 && performance.now()-p.time<120;
+      if(!p.fromPinch && !wasPinch && type!=='touchcancel' && Math.abs(dx)>Math.abs(dy)*1.25 && (Math.abs(dx)>45 || flick)) stepPage(dx<0?1:-1);
       else settleSwipe();
     }else if(!wasPinch && p?.moved && type!=='touchcancel') coast(p);
     scheduleSharpen();
