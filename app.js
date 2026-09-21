@@ -144,7 +144,7 @@ const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[],
    and are redrawn from IndexedDB-backed state whenever a cached page is shown. */
 const PageStore = (()=>{
   const entries=new Map(),pending=new Map();
-  const MAX_ENTRIES=6,MAX_PIXELS=16000000;
+  const MAX_ENTRIES=10,MAX_PIXELS=20000000;
   let doc=null,epoch=0,protectedKeys=new Set();
   const stats={hits:0,renders:0,prefetched:0,evictions:0};
   const abort=()=>new DOMException('Page preparation cancelled','AbortError');
@@ -246,7 +246,7 @@ const PageStore = (()=>{
         const base=page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page.getViewport({scale});
-        const density=Math.min(devicePixelRatio||1,1.35,Math.sqrt(2600000/(vp.width*vp.height)));
+        const density=Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
@@ -274,23 +274,34 @@ const PageStore = (()=>{
   async function prefetch(){
     if(!R.doc) return;
     const version=renderVersion;
-    for(const dir of [1,-1]){
-      const target=adjacentPage(dir,R.page),pages=computePages(target),twoUp=pages[1]!=null;
-      for(const n of pages.filter(Boolean)){
-        if(version!==renderVersion) return;
-        const k=key(n,twoUp);
-        if(entries.has(k)||pending.has(k)) continue;
-        try{await get(n,twoUp,true);}catch(e){}
+    // Prefetch ±2 pages for rapid turning
+    for(let depth=1;depth<=2;depth++){
+      for(const dir of [1,-1]){
+        let from=R.page;
+        for(let d=0;d<depth;d++) from=adjacentPage(dir,from);
+        const pages=computePages(from),twoUp=pages[1]!=null;
+        for(const n of pages.filter(Boolean)){
+          if(version!==renderVersion) return;
+          const k=key(n,twoUp);
+          if(entries.has(k)||pending.has(k)) continue;
+          try{await get(n,twoUp,true);}catch(e){}
+        }
       }
     }
   }
-  return {get,clear,protect,trim,stopBackground,cancelExcept,isReady,prefetch,update,prepareText,
+  function getSync(n,twoUp){
+    sync();const k=key(n,twoUp);
+    if(!entries.has(k)) return null;
+    const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;
+    return view;
+  }
+  return {get,getSync,clear,protect,trim,stopBackground,cancelExcept,isReady,prefetch,update,prepareText,
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
 let openingVersion=0,loadingBook=null;
 function releaseBook(){
-  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(pageChangeTimer);
+  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(pageChangeTimer);clearTimeout(rapidTimer);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
@@ -367,7 +378,13 @@ function updatePageUI(n){
   $('#nav-next').disabled = (pages[1] || pages[0]) === total;
 }
 
-let renderVersion = 0;
+let renderVersion = 0, dbSaveTimer = null;
+function debouncedSave(){
+  clearTimeout(dbSaveTimer);
+  dbSaveTimer = setTimeout(()=>{
+    if(R.book) DB.put('bookMeta', bookMetadata(R.book)).catch(()=>toast('Posizione non salvata: controlla lo spazio disponibile'));
+  }, 800);
+}
 async function renderSpread(n, preserve = false){
   stopMotion();
   const oldWidth = $('#spread').offsetWidth;
@@ -404,7 +421,7 @@ async function renderSpread(n, preserve = false){
   PageStore.prefetch();
 
   R.book.page = n;
-  DB.put('bookMeta', bookMetadata(R.book)).catch(()=>toast('Posizione non salvata: controlla lo spazio disponibile'));
+  debouncedSave();
 }
 
 async function renderSlot(slot,pageNum,twoUp,version){
@@ -423,7 +440,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
   };
 }
 
-let targetPage = 1, pageTurning = false, pageChangeTimer = null;
+let targetPage = 1, pageTurning = false, pageChangeTimer = null, rapidTimer = null;
 function adjacentPage(dir, fromPage = targetPage){
   const [left,right]=computePages(fromPage);
   return clamp(!R.spread ? fromPage+dir : dir>0 ? (right||left)+1 : left>2 ? left-2 : 1,1,R.doc.numPages);
@@ -440,37 +457,84 @@ function stepPage(dir){
   triggerPageTurn(dir);
 }
 
+/* Attempt a fully synchronous page swap when cached. Returns true if successful. */
+function trySyncSwap(pages, twoUp){
+  if(!pages.filter(Boolean).every(p => PageStore.isReady(p, twoUp))) return false;
+  // All pages are in cache — perform synchronous commit without any async work
+  const version = ++renderVersion;
+  PageStore.protect(pages, twoUp);
+  for(let i=0;i<SLOTS.length;i++){
+    const slot=SLOTS[i], pageNum=pages[i]??null;
+    if(!pageNum){slot.wrap.style.display='none';slot.page=0;slot.view=null;continue;}
+    const view=PageStore.getSync(pageNum,twoUp);
+    if(!view) return false;
+    const {canvas,text,width,height}=view;
+    slot.wrap.style.display='';slot.wrap.style.width=canvas.style.width;slot.wrap.style.height=canvas.style.height;
+    if(slot.canvas!==canvas) slot.canvas.replaceWith(canvas);
+    if(slot.text!==text) slot.text.replaceWith(text);
+    slot.canvas=canvas;slot.text=text;slot.density=view.density;slot.view=view;
+    slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
+    slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
+  }
+  R.page = pages[0];
+  resetView(false);
+  updatePageUI(R.page);
+  R.book.page = R.page;
+  debouncedSave();
+  // Defer text prep and prefetch to idle
+  requestAnimationFrame(()=>{
+    for(const slot of SLOTS) if(slot.view) PageStore.prepareText(slot.view);
+    PageStore.prefetch();
+  });
+  return true;
+}
+
 function triggerPageTurn(dir){
   hidePops();
   stopMotion();
   stopSharpen();
-  const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start = swipeOffset;
-  swipeOffset = 0;
 
   const destPages = computePages(targetPage);
   const twoUp = destPages[1] != null;
   const allReady = destPages.filter(Boolean).every(p => PageStore.isReady(p, twoUp));
 
+  // Fast path: synchronous cache swap — zero delay, zero async overhead
+  if(allReady){
+    clearTimeout(pageChangeTimer);
+    clearTimeout(rapidTimer);
+    pageTurning = false;
+    cancelInk();
+    PageStore.cancelExcept(destPages);
+    if(trySyncSwap(destPages, twoUp)){
+      scheduleSharpen();
+      return;
+    }
+  }
+
+  const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = swipeOffset;
+  swipeOffset = 0;
+
   if (!reduced) {
     frame.style.transition = 'none';
-    frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
+    frame.style.transform = `translate3d(${start || (dir > 0 ? 14 : -14)}px,0,0)`;
     requestAnimationFrame(() => {
-      frame.style.transition = 'transform 0.13s cubic-bezier(.2,.8,.2,1)';
+      frame.style.transition = 'transform 0.1s cubic-bezier(.2,.8,.2,1)';
       frame.style.transform = 'translate3d(0,0,0)';
-      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 140);
+      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 110);
     });
   } else {
     frame.style.transform = '';
   }
 
   clearTimeout(pageChangeTimer);
+  clearTimeout(rapidTimer);
   pageTurning = true;
   PageStore.cancelExcept(destPages);
 
-  // If already pre-rendered in cache (which proactive prefetch ensures), execute with zero delay (0ms)!
-  const delay = allReady ? 0 : 35;
-  pageChangeTimer = setTimeout(async () => {
+  // Coalesce rapid non-cached turns: wait a short window for more input before rendering
+  rapidTimer = setTimeout(async () => {
     const dest = targetPage;
     $('#stage').setAttribute('aria-busy','true');
     try{
@@ -485,7 +549,7 @@ function triggerPageTurn(dir){
       pageTurning = false;
       scheduleSharpen();
     }
-  }, delay);
+  }, 60);
 }
 
 function findSlot(page){ return SLOTS.find(s => s.page === page); }
