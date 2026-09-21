@@ -200,7 +200,11 @@ const PageStore = (()=>{
   }
   function clear(){
     epoch++;for(const job of pending.values()) discard(job);
-    for(const v of entries.values()){disposeText(v);if(!v.canvas.isConnected){v.canvas.width=0;v.canvas.height=0;}}
+    for(const v of entries.values()){
+      disposeText(v);
+      if(!v.canvas.isConnected){v.canvas.width=0;v.canvas.height=0;}
+      v.pdfPage?.cleanup();
+    }
     entries.clear();protectedKeys.clear();doc=R.doc;
   }
   function sync(){if(doc!==R.doc) clear();}
@@ -214,6 +218,12 @@ const PageStore = (()=>{
   }
   function protect(pages,twoUp){sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));}
   function stopBackground(){for(const job of pending.values()) if(job.background) discard(job);}
+  function cancelExcept(pages){
+    const keep = new Set(pages.filter(Boolean));
+    for(const job of pending.values()){
+      if(!keep.has(job.page)) discard(job);
+    }
+  }
   async function get(n,twoUp,background=false){
     sync();const k=key(n,twoUp);
     if(entries.has(k)){const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;return view;}
@@ -269,13 +279,13 @@ const PageStore = (()=>{
       }
     }
   }
-  return {get,clear,protect,trim,stopBackground,prefetch,update,prepareText,
+  return {get,clear,protect,trim,stopBackground,cancelExcept,prefetch,update,prepareText,
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
 let openingVersion=0,loadingBook=null;
 function releaseBook(){
-  openingVersion++;renderVersion++;clearTimeout(rs);
+  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(pageChangeTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
@@ -302,7 +312,7 @@ async function openBook(id){
     show('reader');
     if(!b.included)b=await DB.prepareLocal(b);
     if(version!==openingVersion)return;
-    R.book=bookMetadata(b);R.page=b.page||1;R.zoom=1;R.spread=false;
+    R.book=bookMetadata(b);R.page=b.page||1;targetPage=R.page;R.zoom=1;R.spread=false;
     let rejectSource;
     const sourceFailure=new Promise((_,reject)=>{rejectSource=reject;});
     task=pdfjsLib.getDocument(bookSource(b,error=>{
@@ -335,6 +345,23 @@ function computePages(n){
   return [left, right];
 }
 
+function updatePageUI(n){
+  if(!R.doc) return;
+  const total = R.doc.numPages;
+  const pages = computePages(n);
+  const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
+  $('#page-badge').textContent = `${label} di ${total}`;
+  $('#pp-number').max = total;
+  $('#pp-number').value = pages[0];
+  $('#pp-total').textContent = `di ${total}`;
+  $('#pp-slider').max = total;
+  $('#pp-slider').value = pages[0];
+  $('#pp-prev').disabled = pages[0] === 1;
+  $('#pp-next').disabled = (pages[1] || pages[0]) === total;
+  $('#nav-prev').disabled = pages[0] === 1;
+  $('#nav-next').disabled = (pages[1] || pages[0]) === total;
+}
+
 let renderVersion = 0;
 async function renderSpread(n, preserve = false){
   stopMotion();
@@ -348,10 +375,12 @@ async function renderSpread(n, preserve = false){
   pinch = null;
   const total = R.doc.numPages;
   n = clamp(n, 1, total);
+  targetPage = n;
   const pages = computePages(n);
   R.page = pages[0];
   const twoUp = pages[1] != null;
   PageStore.protect(pages,twoUp);
+  updatePageUI(n);
 
   let commits;
   try{commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));}
@@ -366,17 +395,7 @@ async function renderSpread(n, preserve = false){
     layoutZoom();
   }else resetView(false);
   scheduleSharpen();
-  const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
-  $('#page-badge').textContent = `${label} di ${total}`;
-  $('#pp-number').max = total;
-  $('#pp-number').value = pages[0];
-  $('#pp-total').textContent = `di ${total}`;
-  $('#pp-slider').max = total;
-  $('#pp-slider').value = pages[0];
-  $('#pp-prev').disabled = pages[0] === 1;
-  $('#pp-next').disabled = (pages[1] || pages[0]) === total;
-  $('#nav-prev').disabled = pages[0] === 1;
-  $('#nav-next').disabled = (pages[1] || pages[0]) === total;
+  updatePageUI(n);
 
   R.book.page = n;
   DB.put('bookMeta', bookMetadata(R.book)).catch(()=>toast('Posizione non salvata: controlla lo spazio disponibile'));
@@ -398,28 +417,62 @@ async function renderSlot(slot,pageNum,twoUp,version){
   };
 }
 
-let pageTurning=false;
-function adjacentPage(dir){
-  const [left,right]=computePages(R.page);
-  return clamp(!R.spread ? R.page+dir : dir>0 ? (right||left)+1 : left>2 ? left-2 : 1,1,R.doc.numPages);
+let targetPage = 1, pageTurning = false, pageChangeTimer = null;
+function adjacentPage(dir, fromPage = targetPage){
+  const [left,right]=computePages(fromPage);
+  return clamp(!R.spread ? fromPage+dir : dir>0 ? (right||left)+1 : left>2 ? left-2 : 1,1,R.doc.numPages);
 }
-async function stepPage(dir){
-  if(!R.doc || pageTurning) return;
-  const next=adjacentPage(dir);
-  if(computePages(next)[0]===R.page){settleSwipe();return;}
-  pageTurning=true;hidePops();stopMotion();stopSharpen();
-  const frame=$('#zoom-frame'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start=swipeOffset;swipeOffset=0;
-  frame.style.transform=`translate3d(${start}px,0,0)`;
-  $('#stage').setAttribute('aria-busy','true');
-  try{
-    await renderSpread(next);
-    frame.style.transform='';
-    if(!reduced) await frame.animate([{transform:`translate3d(${dir*32}px,0,0)`,opacity:.75},
-      {transform:'translate3d(0,0,0)',opacity:1}],{duration:160,easing:'cubic-bezier(.2,.8,.2,1)'}).finished;
-  }catch(error){if(error.name!=='AbortError'){console.error(error);toast('Impossibile aprire la pagina');}}
-  finally{frame.style.transform='';$('#stage').setAttribute('aria-busy','false');pageTurning=false;scheduleSharpen();}
+function stepPage(dir){
+  if(!R.doc) return;
+  const next = adjacentPage(dir, targetPage);
+  if(computePages(next)[0] === computePages(targetPage)[0]){
+    settleSwipe();
+    return;
+  }
+  targetPage = next;
+  updatePageUI(targetPage);
+  triggerPageTurn(dir);
+}
 
+function triggerPageTurn(dir){
+  hidePops();
+  stopMotion();
+  stopSharpen();
+  const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = swipeOffset;
+  swipeOffset = 0;
+  if (!reduced) {
+    frame.style.transition = 'none';
+    frame.style.transform = `translate3d(${start || (dir > 0 ? 14 : -14)}px,0,0)`;
+    requestAnimationFrame(() => {
+      frame.style.transition = 'transform 0.12s cubic-bezier(.2,.8,.2,1)';
+      frame.style.transform = 'translate3d(0,0,0)';
+      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
+    });
+  } else {
+    frame.style.transform = '';
+  }
+
+  clearTimeout(pageChangeTimer);
+  pageTurning = true;
+  PageStore.cancelExcept(computePages(targetPage));
+
+  pageChangeTimer = setTimeout(async () => {
+    const dest = targetPage;
+    $('#stage').setAttribute('aria-busy','true');
+    try{
+      await renderSpread(dest);
+    }catch(error){
+      if(error.name!=='AbortError'){
+        console.error(error);
+        toast('Impossibile aprire la pagina');
+      }
+    }finally{
+      $('#stage').setAttribute('aria-busy','false');
+      pageTurning = false;
+      scheduleSharpen();
+    }
+  }, 45);
 }
 
 function findSlot(page){ return SLOTS.find(s => s.page === page); }
@@ -858,14 +911,24 @@ $('#page-badge').onclick = () => {
   $('#page-badge').setAttribute('aria-expanded', on);
   if (on) $('#pp-number').value = R.page;
 };
-$('#pp-slider').oninput = e => { $('#pp-number').value = e.target.value; };
+$('#pp-slider').oninput = e => {
+  $('#pp-number').value = e.target.value;
+  targetPage = +e.target.value;
+  updatePageUI(targetPage);
+};
 $('#page-form').onsubmit = e => {
   e.preventDefault();
   const n = $('#pp-number').valueAsNumber;
   if (R.doc && Number.isInteger(n) && n >= 1 && n <= R.doc.numPages) { hidePops(); renderSpread(n); }
 };
 $('#zoom-reset').onclick = () => resetView();
-$('#pp-slider').onchange = e => { if(!R.doc)return;$('#page-pop').classList.remove('is-on'); renderSpread(+e.target.value); };
+$('#pp-slider').onchange = e => {
+  if(!R.doc)return;
+  $('#page-pop').classList.remove('is-on');
+  targetPage = +e.target.value;
+  updatePageUI(targetPage);
+  renderSpread(targetPage);
+};
 $('#exit-focus').onclick=()=>{$('#reader').classList.remove('bars-hidden');$('#btn-focus').setAttribute('aria-pressed','false');};
 $('#btn-focus').onclick=()=>{const on=$('#reader').classList.toggle('bars-hidden');$('#btn-focus').setAttribute('aria-pressed',on);};
 $('#nav-prev').onclick=()=>stepPage(-1);
@@ -1079,7 +1142,7 @@ async function sharpenPages(){
     const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
     const vp = page.getViewport({scale});
     // Bound backing storage for Safari on large documents.
-    const density = Math.min((devicePixelRatio || 1) * zoom, 3, Math.sqrt(6000000/(vp.width*vp.height)));
+    const density = Math.min((devicePixelRatio || 1) * zoom, 2.2, Math.sqrt(3500000/(vp.width*vp.height)));
     if(slot.density>=density*.95) continue;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
@@ -1095,7 +1158,7 @@ async function sharpenPages(){
   }
 }
 $('#stage').addEventListener('touchstart',e=>{
-  if(!R.doc || pageTurning) return;
+  if(!R.doc) return;
   settleSwipe();stopMotion();stopSharpen();
   if(live?.pointerType==='touch' && e.touches.length===2) cancelInk();
   if(live || erasing){e.preventDefault();return;}
@@ -1109,7 +1172,7 @@ $('#stage').addEventListener('touchstart',e=>{
   }else if(e.touches.length===1 && !pinch) beginPan(e.touches[0]);
 },{passive:false});
 $('#stage').addEventListener('touchmove',e=>{
-  if(pageTurning || live || erasing){e.preventDefault();return;}
+  if(live || erasing){e.preventDefault();return;}
   if(pinch && e.touches.length===2){
     e.preventDefault();const [a,b]=e.touches;
     R.zoom=clamp(pinch.zoom0*touchDist(a,b)/pinch.d0,.5,4);
@@ -1157,7 +1220,7 @@ for(const type of ['touchend','touchcancel']) $('#stage').addEventListener(type,
   }
 },{passive:true});
 $('#stage').addEventListener('wheel',e=>{
-  if(!R.doc || live || pageTurning) return;
+  if(!R.doc || live) return;
   e.preventDefault();stopMotion();stopSharpen();wheelBusyUntil=performance.now()+220;
   if(e.ctrlKey){
     const rect=$('#stage').getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
