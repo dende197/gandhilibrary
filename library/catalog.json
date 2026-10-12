@@ -5,7 +5,8 @@
     "subject": "Chimica",
     "filename": "Chimica_organica__biochimica__biotecnologie.pdf",
     "bytes": 64451137,
-    "url": "library/chimica-organica.pdf"
+    "url": "library/chimica-organica.pdf",
+    "coverUrl": "library/covers/included-chimica-organica.jpg"
   },
   {
     "id": "included-matematica-blu-5",
@@ -50,7 +51,10 @@
       "library/matematica-blu-5/032.bin",
       "library/matematica-blu-5/033.bin",
       "library/matematica-blu-5/034.bin"
-    ]
+    ],
+    "coverUrl": "library/covers/included-matematica-blu-5.jpg",
+    "navigationUrl": "library/navigation/matematica-blu-5.json",
+    "sourceSha256": "6bad162a397af4554890fbd5f8609af68f8521b1cc6f41f99d60fc9c3fe89b52"
   },
   {
     "id": "included-amaldi-3",
@@ -58,7 +62,8 @@
     "subject": "Fisica",
     "filename": "Il_nuovo_Amaldi_per_i_licei_scientifici_blu_3.pdf",
     "bytes": 77596421,
-    "url": "library/amaldi-3.pdf"
+    "url": "library/amaldi-3.pdf",
+    "coverUrl": "library/covers/included-amaldi-3.jpg"
   },
   {
     "id": "included-performer-2",
@@ -119,7 +124,8 @@
       "library/performer-2/048.bin",
       "library/performer-2/049.bin",
       "library/performer-2/050.bin"
-    ]
+    ],
+    "coverUrl": "library/covers/included-performer-2.jpg"
   },
   {
     "id": "included-forza-pensiero-3a",
@@ -127,7 +133,8 @@
     "subject": "Filosofia",
     "filename": "La forza del pensiero 3A - Dalla critica del pensiero dialettico alla filosofia analitica.pdf",
     "bytes": 19669218,
-    "url": "library/forza-pensiero-3a.pdf"
+    "url": "library/forza-pensiero-3a.pdf",
+    "coverUrl": "library/covers/included-forza-pensiero-3a.jpg"
   },
   {
     "id": "included-forza-pensiero-3b",
@@ -135,7 +142,8 @@
     "subject": "Filosofia",
     "filename": "La forza del pensiero 3B - Dalla Scuola di Marburgo a oggi.pdf",
     "bytes": 16626839,
-    "url": "library/forza-pensiero-3b.pdf"
+    "url": "library/forza-pensiero-3b.pdf",
+    "coverUrl": "library/covers/included-forza-pensiero-3b.jpg"
   },
   {
     "id": "included-letteratura-2",
@@ -143,7 +151,10 @@
     "subject": "Letteratura",
     "filename": "Letteratura visione del mondo 2 - Dal Barocco al Romanticismo - Edizione rossa.pdf",
     "bytes": 37110917,
-    "url": "library/letteratura-2.pdf"
+    "url": "library/letteratura-2.pdf",
+    "coverUrl": "library/covers/included-letteratura-2.jpg",
+    "navigationUrl": "library/navigation/letteratura-2.json",
+    "sourceSha256": "bce253f0d6c4a2e5417ee10b4ae95cf1699421f50abed4bfd2d19fa5669d79de"
   },
   {
     "id": "included-storia-2",
@@ -151,7 +162,8 @@
     "subject": "Storia",
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.2 - Dall’ancien régime alle soglie del Novecento.pdf",
     "bytes": 39392064,
-    "url": "library/storia-2.pdf"
+    "url": "library/storia-2.pdf",
+    "coverUrl": "library/covers/included-storia-2.jpg"
   },
   {
     "id": "included-storia-3a",
@@ -159,7 +171,8 @@
     "subject": "Storia",
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.3A - Dalla Belle époque alla seconda guerra mondiale.pdf",
     "bytes": 22715198,
-    "url": "library/storia-3a.pdf"
+    "url": "library/storia-3a.pdf",
+    "coverUrl": "library/covers/included-storia-3a.jpg"
   },
   {
     "id": "included-storia-3b",
@@ -167,6 +180,7 @@
     "subject": "Storia",
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.3B - Dalla Guerra fredda a oggi.pdf",
     "bytes": 31261284,
-    "url": "library/storia-3b.pdf"
+    "url": "library/storia-3b.pdf",
+    "coverUrl": "library/covers/included-storia-3b.jpg"
   }
 ]

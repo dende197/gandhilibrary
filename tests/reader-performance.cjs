@@ -60,7 +60,7 @@ function fixture(){
   });
   assert.ok(reuse.freshMark&&reuse.removed);assert.equal(reuse.initial.renders,reuse.final.renders);
   const inertia=await page.evaluate(async()=>{
-   stopSharpen();await renderSpread(3);stopSharpen();
+   stopSharpen();PageStore.clear();await renderSpread(3);stopSharpen();
    window.canvasStarts=0;
    for(let n=1;n<=R.doc.numPages;n++){
     const p=await R.doc.getPage(n),render=p.render.bind(p);p.render=(...args)=>{window.canvasStarts++;return render(...args);};

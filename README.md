@@ -1,111 +1,111 @@
 # Scaffale
 
-Libreria PDF per iPad e Mac, con un catalogo incluso e uno scaffale personale. I PDF importati dall’utente restano sul dispositivo (IndexedDB) e non vengono caricati su server. I libri inclusi vengono invece scaricati da GitHub Pages quando aperti.
+Lettore PDF per iPad, iPhone e Mac. Note, evidenziazioni, disegni e posizione restano nel browser. I PDF personali vengono importati in blocchi da 4 MiB in IndexedDB; lo scaffale legge solo i metadati, anche con molti libri.
 
-## Messa online (GitHub Pages)
+## Lettura online di libri pesanti
 
-1. Crea un repo, es. `scaffale`, e carica il contenuto di questa cartella nella root.
-2. Settings → Pages → Source: `Deploy from a branch` → branch `main`, cartella `/ (root)`.
-3. Apri `https://<utente>.github.io/scaffale/` su iPad (Safari) → Condividi → **Aggiungi a Home**.
-   Su Mac (Safari): File → Aggiungi al Dock. Su Chrome: icona installa nella barra indirizzi.
+Il catalogo può usare due formati:
 
-Il service worker mette in cache l’app e pdf.js. I PDF personali restano disponibili offline; quelli inclusi richiedono una connessione.
+- PDF originali / parti binarie: il lettore richiede intervalli tramite PDF.js.
+- **Libri preparati**: ogni volume è diviso in sezioni PDF indipendenti da 8 pagine. Il browser apre le sezioni necessarie e libera quelle non più usate. Un unico worker serve il libro. Non occorre un server applicativo sempre acceso.
 
-## Uso
+I testi restano selezionabili quando presenti nell'originale. Ordine, geometria delle pagine e identificativi dei libri restano invariati: le annotazioni continuano a usare il numero PDF originale. Gli originali non vengono riscritti. La preparazione conserva anche i gruppi di trasparenza dei PDF, necessari per mantenere i colori CMYK.
 
-- **Aggiungi PDF**: `+` in alto, oppure trascina i file sulla finestra (Mac).
-- **Rinomina/elimina**: tieni premuto (iPad) o tasto destro (Mac) sulla copertina — apre un menu con Rinomina/Elimina.
-  Lo stesso menu è raggiungibile anche tenendo premuto sul titolo dentro il lettore, per eliminare il libro aperto senza tornare allo scaffale.
-- **Evidenzia col testo**: seleziona il testo → scegli il colore. Tocca un'evidenziazione per cambiarla, aggiungere una nota o eliminarla.
-- **Evidenzia con Apple Pencil**: icona penna in alto → si apre anche da sola al primo tratto di Pencil. Passando sul testo si salvano evidenziazioni selezionabili nel pannello Note; sulle scansioni senza testo resta disponibile il tratto libero. Vedi sotto.
-- **Doppia pagina**: icona due pagine in alto — utile su iPad landscape e su Mac. Le pagine si accoppiano come in un libro (1 sola, poi 2-3, 4-5…).
-- **Zoom**: pizzica con due dita sulla pagina (iPad) o pinch sul trackpad/⌃+rotellina (Mac). Tocca la percentuale per tornare al 100% e ritrovare la pagina.
-- **Pagina**: il badge in basso mostra la pagina corrente; toccalo per aprire il selettore: digita un numero e premi Vai, oppure usa il cursore e le frecce. Le frecce accanto al badge e i tasti ← → cambiano pagina. Scorri un dito verso sinistra per la pagina successiva e verso destra per la precedente, anche con zoom attivo. Scorri verticalmente per leggere il foglio; usa due dita per zoomare e scegliere la zona ingrandita. Su tablet e desktop il pulsante Modalità lettura nasconde le barre.
-- **Note**: icona pagina in alto a destra — elenco per pagina, tocca per saltare.
-- **Cerca**: lente in alto (o ⌘F su Mac).
+La cache del lettore conserva al massimo 6 canvas, con un budget di 12 milioni di pixel, circa 48 MB RGBA. Pagine visibili e in preparazione possono richiedere un superamento temporaneo; il budget non comprende worker, immagini decodificate, rete e DOM. Si preparano solo la schermata successiva e precedente dopo 350 ms di quiete. Pinch, Pencil, inerzia e cambi pagina interrompono i lavori secondari. Il testo viene allegato dopo che il canvas è visibile; la nitidezza aumenta quando il lettore è fermo.
 
-## Apple Pencil
+Le sezioni PDF inattive vengono eliminate fino a conservarne 3. Quelle ancora usate dai canvas o dal testo restano protette: molti salti casuali possono mantenerne fino al numero delle viste in cache. Chiudere un libro elimina tutti i documenti e il worker. La ricerca nei libri preparati usa un indice testuale separato scaricato solo alla prima ricerca, senza aprire tutte le sezioni.
 
-- **Testo** — selezione col dito o col mouse, sempre disponibile anche a strumento di disegno attivo (la Pencil disegna, il dito seleziona).
-- **Evidenziatore** — segue i caratteri del testo attraversati dalla Pencil e salva il testo nelle note; in assenza di testo usa un tratto trasparente con estremità squadrate, tre spessori, quattro colori. Un tratto quasi dritto si raddrizza da solo.
-- **Penna** — spessore variabile con la pressione della Pencil.
-- **Gomma** — cancella tratti ed evidenziazioni di testo; Annulla li ripristina.
-- **Solo Pencil** (attivo di default) — il dito scorre/seleziona/pinch-zooma, solo la Pencil disegna. Disattivalo per disegnare anche col dito (in tal caso il dito smette di selezionare testo mentre uno strumento di disegno è attivo).
-- Annulla: pulsante in palette o ⌘Z. Tasti 1-4 per cambiare strumento.
+## Preparazione e pubblicazione gratuita
 
-I tratti e le evidenziazioni sono salvati in coordinate relative alla pagina: restano al loro posto a qualsiasi zoom, in doppia pagina o su schermi diversi.
+```sh
+python3 -m venv /tmp/scaffale-env
+/tmp/scaffale-env/bin/pip install -r tools/requirements.txt
+/tmp/scaffale-env/bin/python tools/prepare_library.py --output /tmp/scaffale-site
+python3 tools/serve.py --directory /tmp/scaffale-site --port 8765
+```
 
-## Nota sui PDF
+Aprire `http://127.0.0.1:8765`. La cartella di destinazione deve essere nuova ed esterna al repository. `--only included-amaldi-3` prepara un solo libro; `--section-pages 4` riduce ulteriormente le sezioni, con possibile duplicazione aggiuntiva dei font.
 
-Funziona con PDF non protetti. I file scaricati da zBook/MyLIM con DRM attivo non sono leggibili da pdf.js:
-usa la stampa/esportazione in PDF quando l'app dell'editore lo consente.
+La preparazione legge `library/catalog.json`, ricompone sul disco gli originali conservati in `.bin`, genera sezioni, indice testuale e metadati di navigazione e copia l'interfaccia. Il catalogo prodotto usa `prepared: "prepared/<id>/<revisione>/manifest.json"`. Non pubblica anche gli originali: evita di raddoppiare lo spazio. La pipeline rifiuta un output sopra 950 MiB.
 
-## Struttura
+Per GitHub Pages:
 
-| file | ruolo |
-|---|---|
-| `index.html` | struttura libreria + lettore (doppia pagina, palette Pencil, badge pagina) |
-| `style.css` | tema chiaro/scuro, tipografia di sistema |
-| `app.js` | IndexedDB, libreria, rendering pdf.js a doppio riquadro, pinch-zoom, evidenziazioni, penna, note, ricerca |
-| `sw.js` | cache offline |
-| `manifest.webmanifest` | installazione come app |
+1. Caricare le modifiche nel repository.
+2. In **Settings → Pages → Build and deployment**, selezionare **GitHub Actions**.
+3. In **Actions → Publish prepared library**, avviare **Run workflow**.
 
-## Verifica delle modifiche al lettore
+Il workflow è manuale. Esegue i test di preparazione e dei moduli, genera il sito e pubblica solo l'output. Non viene avviato semplicemente modificando i file locali. Lasciando Pages in modalità "Deploy from a branch" si ottengono le correzioni del lettore, ma il catalogo continua a usare gli originali.
 
-Verificati su Chrome e WebKit con PDF di prova: ancoraggio dello zoom (scarto 0 pixel), stabilità del livello testo, cambio pagina rapido, selettore numerico, evidenziazione tramite eventi penna, persistenza in IndexedDB e annullamento. Layout controllato a 1024×768 e 390×844. Le prove simulate non sostituiscono una verifica su iPad fisico con Apple Pencil, in particolare per palm rejection e latenza.
+[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale di 10 libri produce circa 763 MiB: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
 
-Lo zoom mantiene la geometria della pagina durante il gesto e aggiorna la risoluzione del canvas dopo una pausa, con un limite di memoria. Il pulsante percentuale ripristina il 100%. I PDF scansionati senza livello testo supportano evidenziazioni libere, senza OCR.
+## Indice e numeri del libro
 
-## Regressioni del lettore
+Il pulsante **Indice e pagine** apre capitoli e impostazioni di numerazione.
 
-La posizione è conservata in un unico sistema di coordinate per zoom, trascinamento e rilascio. Nessun ricentraggio automatico al termine del gesto: il centro viene ripristinato solo aprendo/cambiando pagina o toccando la percentuale. L'evidenziatore mostra le stesse bande durante il tratto e dopo il salvataggio, include tutti i campioni della penna e supporta cancellazione/annullamento.
+- Vengono usate le etichette `PageLabels` del PDF, inclusi numeri romani, copertine e numerazioni che ricominciano. Sei dei dieci libri locali ne hanno già di utili.
+- Nel selettore si digita la pagina stampata, ad esempio `25` o `IV`. Per una posizione assoluta si scrive `PDF 25`. Etichette duplicate richiedono la posizione PDF esplicita.
+- **Imposta il numero stampato su questa pagina** salva una corrispondenza manuale continua, utile nei libri senza etichette. La si può annullare per tornare ai metadati PDF. Se la numerazione ricomincia a metà libro, un singolo scarto non basta: usare le etichette native oppure il numero PDF.
+- Si usano prima i segnalibri incorporati. In loro assenza, **Riconosci indice dalle prime pagine** analizza il testo delle prime 24 pagine, cercando titoli e numeri nelle pagine di indice. Nei libri preparati questa analisi avviene sul computer durante la preparazione.
+- Le voci estratte sono proposte da controllare, con link cliccabili. **Salva le voci riconosciute** conserva quelle che hanno una pagina corrispondente. Con **Modifica** si correggono titolo e pagina, oppure si lascia vuoto il titolo per eliminare una voce. Si possono anche aggiungere capitoli manualmente dalla pagina corrente.
 
-Per ripetere i controlli, installare Playwright nell'ambiente di sviluppo, avviare un server statico sulla porta 8765 e lanciare `node tests/reader-regressions.cjs`. Variabili opzionali: `TEST_URL`, `CHROME_BIN`, `TEST_WEBKIT=1`, `PLAYWRIGHT_MODULE`; `PDFJS_TEST_DIR` indica una cartella con pdf.min.js e pdf.worker.min.js versione 3.11.174 per test senza rete. Le dipendenze di test non sono necessarie per il sito.
+Il riconoscimento è euristico: indici su più colonne, titoli spezzati o numerazioni particolari possono richiedere correzioni. Non c'è OCR automatico nel browser. Per Matematica blu 2.0 volume 5 è inclusa una mappa verificata con OCR locale e controllo visivo delle pagine. Amaldi, Chimica e Performer nel catalogo locale non hanno testo estraibile nelle prime pagine analizzate: richiedono ancora OCR o capitoli manuali. La preparazione non inventa testo selezionabile nelle scansioni.
 
-La suite verifica rilascio e assestamento dello zoom su tutti i margini, zoom sotto il 100%, swipe orizzontale con cambio pagina, scorrimento verticale limitato al foglio, continuità anteprima/salvataggio dell'evidenziatore, campioni penna raggruppati, gomma, annullamento, annullamento del gesto e persistenza alla riapertura.
+## Matematica blu 2.0, volume 5
 
-Il livello testo usa la scala del viewport PDF.js; i test confrontano la sua larghezza con le misure del PDF. Per i nuovi libri PDF e copertine sono salvati come ArrayBuffer, evitando errori di persistenza Blob/File riscontrati nel test WebKit; i libri preesistenti restano leggibili. I documenti temporanei delle copertine vengono liberati dopo l’importazione.
+Il catalogo include una mappa verificata di tutte le 935 pagine e 13 capitoli: 21–30, σ, C11 e C12. Ogni capitolo ha collegamenti a teoria ed esercizi; dove presenti, anche verifica delle competenze e preparazione all’esame. Le sezioni si espandono nell’indice.
 
-Gli swipe brevi o annullati non cambiano pagina. Il dito rimasto dopo un pinch non attiva un cambio pagina accidentale. Il nuovo foglio viene preparato fuori schermo e mostrato appena il canvas è pronto, insieme alle annotazioni salvate; la pagina precedente rimane visibile durante il rendering. Il testo selezionabile viene preparato separatamente, senza ritardare la comparsa del foglio. Barra superiore e intestazione della libreria sono opache, senza filtri di sfocatura.
+Nel selettore si possono scrivere `1337`, `σ1` (anche `sigma 1`), `C210` o `PDF 21`. La pagina 1337 corrisponde alla pagina PDF 21. La numerazione riprende da 2137 dopo σ54: un singolo scarto non sarebbe corretto. Le pagine senza numero conservano nomi descrittivi, senza inventare numeri stampati.
 
-## Precaricamento e memoria del lettore
+La mappa è in `library/navigation/matematica-blu-5.json`, collegata da `navigationUrl` nel catalogo originale. La preparazione ne verifica l’hash SHA-256 rispetto al PDF completo e la incorpora nel manifest. Se si sostituisce il PDF con un’altra edizione, la preparazione si interrompe finché la mappa non viene aggiornata. Il lettore controlla struttura, numero di pagine e hash dichiarato; non riscarica l’intero libro per calcolarlo sul dispositivo. Le modifiche personali all’indice restano salvate nel browser; **Personalizza indice e pagine → Ripristina l’indice verificato** ripristina i capitoli forniti.
 
-Quando il lettore è fermo, prepara i canvas della schermata successiva e precedente (anche in doppia pagina), prima di aumentare la nitidezza delle pagine visibili. La cache conserva le immagini e riutilizza i livelli testo una volta preparati: tornare su una pagina non richiede un nuovo rendering. Le annotazioni vengono sempre ricostruite dallo stato corrente, quindi modifiche e cancellazioni restano visibili anche sulle pagine in cache.
+I dieci libri del catalogo mostrano miniature della prima pagina, larghe 420 pixel. Lo scaffale carica solo queste immagini, senza aprire i PDF. La preparazione rigenera automaticamente le miniature; il catalogo degli originali usa `library/covers/`. Questo non aggiunge un riconoscimento automatico della copertina ai futuri PDF personali importati.
 
-La cache usa un ordine di utilizzo recente, al massimo 6 pagine e un budget di 16 milioni di pixel (circa 64 MB per i buffer RGBA, esclusi DOM, dati PDF e risorse del browser). Il limite può essere temporaneamente superato mentre le pagine correnti e quelle in preparazione devono coesistere; dopo il cambio vengono eliminate le voci meno recenti. Ogni nuovo canvas è limitato a circa 6 milioni di pixel. Dimensioni della finestra, layout e documento fanno parte dell'identità delle pagine, per evitare riusi errati.
+La verifica delle corrispondenze è documentata in [docs/matematica-blu-5.md](docs/matematica-blu-5.md).
 
-Il precaricamento e l'aumento di nitidezza sono sospesi durante pinch, trascinamento, inerzia, Pencil, rotellina, transizioni e quando l'app è nascosta. I lavori in corso vengono annullati e riprogrammati dopo almeno 400 ms di quiete; il browser può concedere ulteriore tempo inattivo. La preparazione indispensabile per una nuova pagina richiesta dall'utente ha priorità.
+## Letteratura, visione del mondo, volume 2
 
-`node tests/reader-performance.cjs` esegue un benchmark con un PDF sintetico di 10 pagine e verifica riuso, aggiornamento delle annotazioni, cancellazione del precaricamento, limiti della memoria, doppia pagina, ridimensionamento e riapertura. Usa le stesse variabili della suite di regressione; `BEFORE_APP` permette di fornire una versione precedente di app.js per un confronto controllato.
+Il volume ha un indice verificato con **6 sezioni, 20 capitoli e 106 collegamenti** ai paragrafi principali, alle sintesi e agli spunti di lavoro presenti nell’indice. La gerarchia segue il libro: sezione → capitolo → argomento. Si includono anche scenari storici, glossario, indice degli autori, bibliografia e referenze delle immagini.
 
-Nel confronto locale su Chrome a 1024×768 e densità 2, otto passaggi fra due pagine hanno richiesto circa 17 ms mediani senza cache e 1 ms con pagine già preparate; WebKit ha misurato circa 2 ms con cache. Si tratta del tempo di preparazione/aggiornamento della pagina, non della durata dell'animazione né di una misura dei frame su un iPad reale. Il test ha inoltre verificato zero nuovi rendering durante 600 ms di inerzia e nessun rendering aggiuntivo durante i passaggi fra pagine già in cache.
+Le 964 pagine hanno etichette distinte. La numerazione editoriale del corpo va da `2` (pagina PDF 30) a `933` (PDF 961); i preliminari usano `I`–`XXVII`. Le aperture dei capitoli conservano la numerazione editoriale anche quando il numero non è visibile. La pagina PDF 962, completamente bianca, è indicata come **Pagina bianca**; copertina e altre pagine esterne hanno nomi descrittivi. `PDF 962` resta sempre utilizzabile.
 
+Esempi: `285` apre la vita di Goldoni, `640` I Promessi Sposi, `777` L’infinito. La mappa `library/navigation/letteratura-2.json` è verificata contro lo SHA-256 dell’originale durante la preparazione, come per matematica. La [scheda di verifica](docs/letteratura-2.md) documenta le corrispondenze. Le risorse della colonna azzurra dell’indice, accessibili solo sulla piattaforma dell’editore, non sono presentate come pagine del PDF.
 
-## Librerie grandi e archiviazione a blocchi
+## Lettura e annotazioni
 
-Il database versione 3 separa `bookMeta` (titoli, copertine già esistenti, posizione e altre informazioni leggere) da `bookChunks` (blocchi PDF da 4 MiB). Lo scaffale carica esclusivamente i metadati. Cambiare pagina o rinominare un libro scrive solo i metadati, senza ricopiare o risalvare il PDF.
+- **Aggiungi PDF** importa sul dispositivo; non invia file a un server.
+- **Rinomina/elimina**: pressione prolungata o clic destro sulla copertina dei PDF personali.
+- **Zoom**: pinch o Ctrl+rotellina. La percentuale riporta al 100%.
+- **Pagine**: swipe orizzontale, frecce o selettore in basso. Doppia pagina tramite il pulsante nella barra.
+- **Evidenziatore/Penna/Gomma**: palette Pencil; selezione del testo con il dito. **Solo Pencil** si può disattivare per disegnare col dito.
+- **Note** elenca evidenziazioni e commenti con le pagine del libro. I salvataggi interni usano sempre le pagine PDF.
+- **Cerca** cerca nel testo disponibile; le scansioni senza OCR non producono risultati testuali.
 
-I libri della versione 2 vengono mantenuti: durante l’aggiornamento si costruisce il piccolo indice uno alla volta, senza caricare insieme tutti i documenti. Alla prima apertura di ogni vecchio libro, il file viene copiato in blocchi. Solo dopo una copia completa il riferimento viene aggiornato e il vecchio record viene rimosso, nella stessa transazione. Un’interruzione o spazio insufficiente lasciano disponibile l’originale; un nuovo tentativo può riprendere riscrivendo i blocchi. Questa conversione iniziale richiede tempo e spazio temporaneo aggiuntivo; le aperture successive accedono direttamente ai blocchi. Note e tratti mantengono gli stessi identificativi.
+Il service worker conserva l'interfaccia e PDF.js. Non conserva automaticamente i PDF del catalogo o le sezioni preparate: per quelli occorre Internet. I PDF personali già importati possono essere letti offline dopo che l'interfaccia è stata caricata. La disponibilità dei dati locali dipende anche dallo spazio e dalle politiche del browser.
 
-Le nuove importazioni copiano un blocco alla volta e non aprono il documento né generano anteprime. Le copertine dei nuovi libri sono quindi tipografiche; le vecchie anteprime vengono conservate. PDF.js richiede gli intervalli necessari tramite `PDFDataRangeTransport`; la cache del trasporto conserva al massimo otto blocchi (32 MiB), separatamente dalla memoria interna di PDF.js e dai canvas. Il documento attivo, il worker e i canvas vengono liberati tornando allo scaffale. Le pagine eliminate dalla cache rilasciano anche le risorse PDF quando non più in uso.
+## Test e misure
 
-## Catalogo incluso
+```sh
+node tests/navigation.cjs
+node tests/math-navigation.cjs
+node tests/literature-navigation.cjs
+node tests/range-transport.cjs
+node tests/prepared-book.cjs
+python -m unittest discover -s tests -p 'test_*.py'
+```
 
-`library/catalog.json` contiene i 10 libri della sezione **Libri inclusi**, indipendente da **I tuoi PDF**. Nessun file del catalogo viene richiesto all’avvio. I due documenti oltre 100 MiB sono conservati senza alterazioni come parti binarie da 4 MiB; il trasporto richiama solo le parti necessarie. Gli altri documenti sono normali PDF. I progressi e le annotazioni sono personali e restano in IndexedDB. Rinomina ed eliminazione si applicano solo ai PDF personali.
+Con Playwright installato e server locale attivo:
 
-Il service worker conserva il catalogo e l’interfaccia, non i file PDF o i blocchi remoti. Le richieste parziali non passano nella cache dell’app. Gli originali forniti sono stati copiati senza aprirli, estrarne testo o generare miniature; i test usano esclusivamente documenti sintetici.
+```sh
+node tests/reader-regressions.cjs
+node tests/reader-performance.cjs
+node tests/reader-async-text.cjs
+node tests/library-storage.cjs
+TEST_URL=http://localhost:8766 node tests/prepared-reader.cjs
+TEST_URL=http://localhost:8766 node tests/math-reader.cjs
+TEST_URL=http://localhost:8766 node tests/literature-reader.cjs
+TEST_URL=http://localhost:8766 node tests/real-books.cjs
+```
 
-`node tests/library-storage.cjs` prepara un database versione 2 con annotazioni, verifica l’aggiornamento, importa dieci file sintetici da 100 MiB, misura le letture/scritture, controlla riapertura, cancellazione, caricamento dei blocchi e separazione delle sezioni. `STORAGE_TEST_MB` riduce la dimensione dei singoli file per ambienti limitati. Le misure riguardano struttura e accesso ai dati, non la complessità grafica dei libri reali né la fluidità su un iPad fisico.
+`TEST_WEBKIT=1` seleziona WebKit nelle suite del lettore (tranne il benchmark `real-books`). `PLAYWRIGHT_MODULE` indica il modulo installato; `CHROME_BIN` un Chromium locale. `PDFJS_TEST_DIR` indica una cartella con `pdf.min.js` e `pdf.worker.min.js` 3.11.174 per evitare la rete durante i test; è obbligatoria per `prepared-reader`. `STORAGE_TEST_MB` regola la dimensione dei file sintetici nel test di archiviazione. I test dei libri reali leggono soltanto il catalogo indicato da `TEST_URL` e non inviano i libri a servizi esterni.
 
-Nella verifica locale da 1.000 MiB (dieci PDF sintetici da 100 MiB, oltre ai libri di prova migrati), sia Chromium sia WebKit hanno letto zero byte dei PDF per mostrare lo scaffale. L’apertura del documento campione ha richiesto due blocchi, 8 MiB complessivi; otto cambi pagina hanno scritto 1.377 byte di metadati e nessun blocco PDF. Il peso sintetico è ottenuto con uno stream inutilizzato: queste misure verificano l’archivio e non rappresentano i tempi di rendering di libri illustrati o scansionati.
-
-
-## Visualizzazione immediata e letture concorrenti
-
-Il canvas pronto non attende `getTextContent()` o `renderTextLayer()`. Dopo il commit viene concessa un’occasione di paint al browser; il testo viene costruito in un contenitore scollegato e allegato in un’unica operazione quando il lettore è fermo. Solo le viste effettivamente mostrate avviano questa preparazione; il prefetch prepara i canvas. Una vista mantiene il documento e la generazione della cache che l’hanno creata: cambio libro, ridimensionamento ed espulsione annullano timer e text task, impedendo aggiornamenti tardivi. Finché il testo non è pronto, l’evidenziatore avvisa brevemente senza salvare un tratto libero al posto della selezione prevista.
-
-Le richieste di intervalli indipendenti non condividono più una coda seriale. Richieste sullo stesso blocco in caricamento condividono la lettura; fino a quattro letture diverse possono essere attive. La LRU trattiene otto blocchi da 4 MiB. I 32 MiB riguardano solo la cache: letture in corso, intervalli restituiti a PDF.js, dati interni del worker e canvas occupano memoria separata. Annullare il trasporto interrompe le richieste di rete e scarta anche le risposte locali tardive.
-
-Per gli URL resta `disableStream: true` insieme a `disableAutoFetch: true`, con HTTP Range abilitato. `disableStream` non equivale a `disableRange`: [PDF.js richiede di disattivare lo streaming per impedire il prefetch automatico dei byte](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html).
-
-`node tests/range-transport.cjs` verifica completamento fuori ordine, deduplicazione, limite di concorrenza, LRU, annullamento ed errori. `node tests/reader-async-text.cjs` ritarda artificialmente il testo di un PDF sintetico e verifica che il canvas sia già visibile, che l’evidenziatore non salvi tratti errati, che il testo obsoleto venga scartato e che il prefetch preceda lo sharpening. Quest’ultima suite usa le stesse variabili Playwright degli altri test.
+Dati e limiti del confronto sono descritti in [docs/performance.md](docs/performance.md). I test desktop e WebKit non misurano i frame o la latenza di Apple Pencil su un iPad fisico.

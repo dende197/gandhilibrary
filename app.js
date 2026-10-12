@@ -63,18 +63,16 @@ function renderBookGrid(grid, list){
     const pct = b.pages ? Math.round((b.page || 1) / b.pages * 100) : 0;
     const cover = document.createElement('div');
     cover.className = 'cover';
-    if (b.cover){
+    const fallback=()=>{const f=document.createElement('div');f.className='cover-fallback';f.textContent=b.title;cover.prepend(f);};
+    if (b.cover || b.coverUrl){
       const img = new Image();
-      img.src = URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover);
-      img.alt = '';img.loading='lazy';
-      img.onerror=()=>URL.revokeObjectURL(img.src);
-      img.onload = () => URL.revokeObjectURL(img.src);
+      const local=!!b.cover;
+      img.src = local?URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover):b.coverUrl;
+      img.alt = `Copertina di ${b.title}`;img.loading='lazy';img.decoding='async';
+      img.onerror=()=>{if(local)URL.revokeObjectURL(img.src);img.remove();fallback();};
+      img.onload = () => {if(local)URL.revokeObjectURL(img.src);};
       cover.appendChild(img);
-    } else {
-      const f = document.createElement('div');
-      f.className = 'cover-fallback'; f.textContent = b.title;
-      cover.appendChild(f);
-    }
+    } else fallback();
     if (pct > 1){
       const p = document.createElement('div');
       p.className = 'bar-progress';
@@ -151,8 +149,8 @@ const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[],
    and are redrawn from IndexedDB-backed state whenever a cached page is shown. */
 const PageStore = (()=>{
   const entries=new Map(),pending=new Map();
-  const MAX_ENTRIES=16,MAX_PIXELS=32000000;
-  let doc=null,epoch=0,protectedKeys=new Set();
+  const MAX_ENTRIES=6,MAX_PIXELS=12000000;
+  let doc=null,epoch=0,protectedKeys=new Set(),backgroundVersion=0;
   const stats={hits:0,renders:0,prefetched:0,evictions:0};
   const abort=()=>new DOMException('Page preparation cancelled','AbortError');
   const pixels=()=>[...entries.values()].reduce((n,v)=>n+v.canvas.width*v.canvas.height,0);
@@ -166,44 +164,41 @@ const PageStore = (()=>{
     view.textTask?.cancel();view.textTask=null;view.textState='cancelled';view.resolveText(false);
     view.text.replaceChildren();
   }
-  function prepareText(view){
-    if(view.textState!=='pending' || view.textDisposed)return view.textReady;
+  async function prepareText(view){
+    if(view.textState==='ready' || view.textDisposed) return view.textReady;
+    if(view.textState==='loading' || view.textState==='queued') return view.textReady;
     view.textState='queued';
     const valid=()=>!view.textDisposed && view.epoch===epoch && view.doc===R.doc && entries.get(view.key)===view;
-    const whenQuiet=fn=>{
-      if(!valid())return;
-      if(readerBusy()){view.textTimer=setTimeout(()=>whenQuiet(fn),80);return;}
-      fn();
-    };
-    const run=async()=>{
-      try{
-        view.textState='loading';
-        const tc=await view.pdfPage.getTextContent();
-        if(!valid())return;
-        whenQuiet(async()=>{
-          try{
-            // Build offscreen, then publish the complete layer atomically.
-            const layer=view.text.cloneNode(false);
-            view.textTask=pdfjsLib.renderTextLayer({textContentSource:tc,container:layer,viewport:view.viewport,textDivs:[]});
-            await view.textTask.promise;
-            if(!valid())return;
-            whenQuiet(()=>{
-              const fragment=document.createDocumentFragment();
-              while(layer.firstChild)fragment.appendChild(layer.firstChild);
-              view.text.replaceChildren(fragment);view.textTask=null;view.textState='ready';view.resolveText(true);
-            });
-          }catch(error){fail(error);}
-        });
-      }catch(error){fail(error);}
-    };
-    const fail=error=>{
-      if(!valid())return;
+    try{
+      await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      while(valid() && readerBusy())await new Promise(resolve=>setTimeout(resolve,80));
+      if(!valid())return false;
+      view.textState='loading';
+      const tc=await view.pdfPage.getTextContent();
+      if(!valid()) return false;
+      const layer=document.createElement('div');
+      layer.className='text-layer';
+      layer.style.width=view.canvas.style.width;
+      layer.style.height=view.canvas.style.height;
+      layer.style.setProperty('--scale-factor',view.viewport.scale);
+      view.textTask=pdfjsLib.renderTextLayer({textContentSource:tc,container:layer,viewport:view.viewport,textDivs:[]});
+      await view.textTask.promise;
+      if(!valid()) return false;
+      while(valid() && readerBusy())await new Promise(resolve=>setTimeout(resolve,80));
+      if(!valid())return false;
+      const fragment=document.createDocumentFragment();
+      while(layer.firstChild) fragment.appendChild(layer.firstChild);
+      view.text.replaceChildren(fragment);
+      view.textTask=null;
+      view.textState='ready';
+      view.resolveText(true);
+      return true;
+    }catch(error){
+      if(!valid()) return false;
       view.textTask=null;view.textState='error';view.resolveText(false);
-      console.warn('Preparazione testo:',error);
-    };
-    // Give the committed canvas a paint opportunity before creating text DOM.
-    view.textFrame=requestAnimationFrame(()=>{view.textTimer=setTimeout(()=>whenQuiet(run),140);});
-    return view.textReady;
+      if(!isCancellation(error)) console.warn('Preparazione testo:',error);
+      return false;
+    }
   }
   function clear(){
     epoch++;for(const job of pending.values()) discard(job);
@@ -224,7 +219,7 @@ const PageStore = (()=>{
     }
   }
   function protect(pages,twoUp){sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));}
-  function stopBackground(){for(const job of pending.values()) if(job.background) discard(job);}
+  function stopBackground(){backgroundVersion++;for(const job of pending.values()) if(job.background) discard(job);}
   function cancelFar(currentPage, range = 4){
     for(const job of pending.values()){
       if(Math.abs(job.page - currentPage) > range) discard(job);
@@ -248,7 +243,7 @@ const PageStore = (()=>{
     const stageWidth=$('#stage').clientWidth;
     job.promise=(async()=>{
       try{
-        await Promise.resolve();check();const page=await job.doc.getPage(n);check();
+        await Promise.resolve();check();const page=await job.doc.getPage(n);job.pdfPage=page;check();
         const base=page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page.getViewport({scale});
@@ -258,7 +253,7 @@ const PageStore = (()=>{
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
         check();stats.renders++;
         job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
-        job.task.onContinue=resume=>{try{check();resume();}catch{discard(job);}};
+        job.task.onContinue=resume=>{try{check();if(job.background && readerBusy())discard(job);else resume();}catch{discard(job);}};
         await job.task.promise;check();
         const text=document.createElement('div');text.className='text-layer';
         text.style.width=canvas.style.width;text.style.height=canvas.style.height;text.style.setProperty('--scale-factor',scale);
@@ -270,7 +265,10 @@ const PageStore = (()=>{
       }catch(error){
         if(job.canvas && !job.canvas.isConnected){job.canvas.width=0;job.canvas.height=0;}
         throw error;
-      }finally{if(pending.get(k)===job) pending.delete(k);}
+      }finally{
+        if(pending.get(k)===job) pending.delete(k);
+        if(!entries.has(k) && ![...entries.values()].some(v=>v.page===n) && ![...pending.values()].some(j=>j.page===n))job.pdfPage?.cleanup();
+      }
     })();
     pending.set(k,job);return job.promise;
   }
@@ -279,18 +277,18 @@ const PageStore = (()=>{
   }
   let lastPrefetchDir = 1;
   async function prefetch(dir = lastPrefetchDir){
-    if(!R.doc) return;
+    if(!R.doc || readerBusy()) return;
     lastPrefetchDir = dir;
-    const version=renderVersion;
-    const steps = dir >= 0 ? [1, 2, 3, 4, -1] : [-1, -2, -3, 1];
+    const version=renderVersion,background=backgroundVersion;
+    const steps = dir >= 0 ? [1, -1] : [-1, 1];
     for(const step of steps){
-      if(version!==renderVersion) return;
+      if(version!==renderVersion || background!==backgroundVersion || readerBusy()) return;
       let from=R.page;
       const s = Math.sign(step);
       for(let i=0; i<Math.abs(step); i++) from=adjacentPage(s,from);
       const pages=computePages(from),twoUp=pages[1]!=null;
       for(const n of pages.filter(Boolean)){
-        if(version!==renderVersion) return;
+        if(version!==renderVersion || background!==backgroundVersion || readerBusy()) return;
         const k=key(n,twoUp);
         if(entries.has(k)||pending.has(k)) continue;
         try{await get(n,twoUp,true);}catch(e){if(!isCancellation(e)) console.warn(e);}
@@ -304,11 +302,13 @@ const PageStore = (()=>{
     return view;
   }
   return {get,getSync,clear,protect,trim,stopBackground,cancelFar,isReady,prefetch,update,prepareText,
+    usesPage:n=>[...entries.values()].some(v=>v.page===n)||[...pending.values()].some(j=>j.page===n),
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
 let openingVersion=0,loadingBook=null;
 function releaseBook(){
+  if(R.book)DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'));
   openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(pageChangeTimer);clearTimeout(rapidTimer);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
   const pending=loadingBook;loadingBook=null;
@@ -320,13 +320,14 @@ function releaseBook(){
     slot.canvas.width=0;slot.canvas.height=0;slot.text.replaceChildren();
     slot.mark.replaceChildren();slot.ink.replaceChildren();
   }
-  R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;
+  R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
 }
 async function openBook(id){
   releaseBook();const version=openingVersion;
   let task;
   try{
-    let b=includedBooks.find(b=>b.id===id) || await DB.get('bookMeta',id);
+    const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
+    let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
     if(!b || version!==openingVersion)return;
     $('#r-title').textContent=b.title;
     $('#btn-spread').classList.remove('is-on');
@@ -339,7 +340,7 @@ async function openBook(id){
     R.book=bookMetadata(b);R.page=b.page||1;targetPage=R.page;R.zoom=1;R.spread=false;
     let rejectSource;
     const sourceFailure=new Promise((_,reject)=>{rejectSource=reject;});
-    task=pdfjsLib.getDocument(bookSource(b,error=>{
+    task=b.prepared?preparedBookTask(b.prepared):pdfjsLib.getDocument(bookSource(b,error=>{
       rejectSource(error);
       if(version===openingVersion){
         if(R.doc){releaseBook();show('library');toast('Impossibile caricare il PDF. Riprova.');}
@@ -354,7 +355,7 @@ async function openBook(id){
     if(version!==openingVersion)return;
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
-    if(version===openingVersion)$('#reader').classList.remove('is-loading');
+    if(version===openingVersion){$('#reader').classList.remove('is-loading');loadNavigation(doc,version);}
   }catch(error){
     if(version!==openingVersion)return;
     releaseBook();show('library');toast('Impossibile aprire il PDF. Controlla la connessione o lo spazio disponibile.');
@@ -373,11 +374,11 @@ function updatePageUI(n){
   if(!R.doc) return;
   const total = R.doc.numPages;
   const pages = computePages(n);
-  const label = pages[1] ? `${pages[0]}–${pages[1]}` : `${pages[0]}`;
-  $('#page-badge').textContent = `${label} di ${total}`;
-  $('#pp-number').max = total;
-  $('#pp-number').value = pages[0];
-  $('#pp-total').textContent = `di ${total}`;
+  const label = pages[1] ? `${printedPage(pages[0])}–${printedPage(pages[1])}` : printedPage(pages[0]);
+  const mapped=!!navigation.labels || Number.isInteger(R.book?.pageOffset);
+  $('#page-badge').textContent = mapped?`Pagina ${label}`:`${label} di ${total}`;
+  $('#pp-number').value = printedPage(pages[0]);
+  $('#pp-total').textContent = `PDF ${pages[0]} di ${total}`;
   $('#pp-slider').max = total;
   $('#pp-slider').value = pages[0];
   $('#pp-prev').disabled = pages[0] === 1;
@@ -426,7 +427,6 @@ async function renderSpread(n, preserve = false){
   }else resetView(false);
   scheduleSharpen();
   updatePageUI(n);
-  PageStore.prefetch(1);
 
   R.book.page = n;
   debouncedSave();
@@ -445,6 +445,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
     slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
     slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
     slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
+    PageStore.prepareText(view);
   };
 }
 
@@ -484,16 +485,14 @@ function trySyncSwap(pages, twoUp, dir = 1){
     slot.ink.setAttribute('width',width);slot.ink.setAttribute('height',height);
     slot.ink.setAttribute('viewBox',`0 0 ${width} ${height}`);
     slot.page=pageNum;drawMarksFor(slot);drawInkFor(slot);
+    PageStore.prepareText(view);
   }
   R.page = pages[0];
   resetView(false);
   updatePageUI(R.page);
   R.book.page = R.page;
   debouncedSave();
-  // Keep prefetching upcoming pages in background
-  requestAnimationFrame(()=>{
-    PageStore.prefetch(dir);
-  });
+  PageStore.trim();
   return true;
 }
 
@@ -555,7 +554,6 @@ function triggerPageTurn(dir){
   (async () => {
     try {
       await renderSpread(dest);
-      PageStore.prefetch(dir);
     } catch(error) {
       if(!isCancellation(error)){
         console.error(error);
@@ -911,14 +909,171 @@ function openNote(m){
 
 /* --------- pannello note / ricerca --------- */
 function openPanel(mode){
+  searchVersion++;navigationVersion++;panelMode=mode;
   $('#panel').classList.add('is-on');
   $('#scrim').classList.add('is-on');
-  $('#panel-title').textContent = mode === 'search' ? 'Cerca' : 'Note';
+  $('#panel-title').textContent = mode === 'search' ? 'Cerca' : mode==='chapters'?'Indice e pagine':'Note';
   $('#panel-search').style.display = mode === 'search' ? 'block' : 'none';
   if (mode === 'search'){ $('#search-input').value = ''; $('#panel-body').innerHTML = ''; setTimeout(() => $('#search-input').focus(), 250); }
+  else if(mode==='chapters')renderChapterList();
   else renderMarkList();
 }
-const closePanel = () => { searchVersion++;clearTimeout(searchT);$('#panel').classList.remove('is-on'); $('#scrim').classList.remove('is-on'); };
+const closePanel = () => { searchVersion++;navigationVersion++;panelMode=null;clearTimeout(searchT);$('#panel').classList.remove('is-on'); $('#scrim').classList.remove('is-on');if(R.doc)scheduleSharpen(); };
+
+let navigation={labels:null,chapters:[],candidates:[],status:''},navigationVersion=0,panelMode=null;
+const printedPage=n=>BookNavigation.label(n,navigation.labels,R.book?.pageOffset);
+async function loadNavigation(doc,version){
+  try{
+    let labels=await doc.getPageLabels();
+    if(doc!==R.doc || version!==openingVersion)return;
+    let source=doc.navigation || {};
+    try{
+      if(R.book.navigationUrl && !source.verified){
+        const response=await fetch(R.book.navigationUrl);
+        if(!response.ok)throw new Error('Indice non disponibile');
+        source=await response.json();
+        if(doc!==R.doc || version!==openingVersion)return;
+        BookNavigation.reviewed(source,doc.numPages,R.book.sourceSha256);
+      }else if(source.verified)BookNavigation.reviewed(source,doc.numPages,doc.sourceSha256);
+    }catch(error){
+      if(doc!==R.doc || version!==openingVersion)return;
+      if(doc.navigation?.verified)labels=null;
+      source={};navigation.status='Indice verificato non disponibile. Riapri il libro per riprovare.';console.warn('Indice verificato:',error);
+    }
+    navigation.source=source;
+    navigation.labels=source.verified?source.labels:labels?.length===doc.numPages?labels:null;
+    navigation.chapters=structuredClone(R.book.chapters || source.chapters || []);
+    navigation.candidates=R.book.indexReviewed?[]:structuredClone(source.candidates || []);
+    if(!navigation.chapters.length){
+      const outline=await doc.getOutline();
+      const chapters=[];
+      async function visit(items,depth=0){
+        for(const item of items || []){
+          if(doc!==R.doc)return;
+          let dest=typeof item.dest==='string'?await doc.getDestination(item.dest):item.dest;
+          if(Array.isArray(dest)){
+            try{
+              const page=Number.isInteger(dest[0])?dest[0]+1:await doc.getPageIndex(dest[0])+1;
+              if(page>=1 && page<=doc.numPages)chapters.push({title:item.title,page,depth});
+            }catch{/* Ignore a broken bookmark without losing other chapters. */}
+          }
+          await visit(item.items,depth+1);
+        }
+      }
+      await visit(outline);
+      if(doc!==R.doc || version!==openingVersion)return;
+      if(chapters.length)navigation.chapters=chapters;
+    }
+    updatePageUI(R.page);
+    if(panelMode==='chapters')renderChapterList();
+  }catch(error){if(doc===R.doc)console.warn('Indice PDF:',error);}
+}
+function chapterPage(chapter){
+  return chapter.page || BookNavigation.resolve(chapter.label,R.doc.numPages,navigation.labels,R.book?.pageOffset);
+}
+function renderChapterList(){
+  if(!R.doc || !R.book || panelMode!=='chapters')return;
+  const body=$('#panel-body');body.replaceChildren();
+  const info=document.createElement('p');info.className='panel-empty';
+  info.textContent=`Pagina del libro: ${printedPage(R.page)} · PDF ${R.page} di ${R.doc.numPages}. ${navigation.status || (Number.isInteger(R.book.pageOffset)?'Numerazione personalizzata.':navigation.source?.verified?'Numerazione verificata sul libro. Apri un capitolo o espandi le sue sezioni.':'Puoi correggere la numerazione e riconoscere le voci dell’indice.')}`;
+  body.append(info);
+  let actions=body;
+  if(navigation.source?.verified){
+    actions=document.createElement('details');actions.className='chapter-settings';
+    const summary=document.createElement('summary');summary.textContent='Personalizza indice e pagine';actions.append(summary);body.append(actions);
+  }
+  function action(title,handler){const button=document.createElement('button');button.className='chapter-action';button.textContent=title;button.onclick=handler;actions.append(button);return button;}
+  action('Imposta il numero stampato su questa pagina',async()=>{
+    const value=prompt(`Quale numero è stampato sulla pagina PDF ${R.page}?`,printedPage(R.page));
+    if(value===null)return;
+    if(!/^\d+$/.test(value.trim()) || Number(value)<1){toast('Inserisci un numero di pagina positivo');return;}
+    R.book.pageOffset=R.page-Number(value);await saveNavigation();updatePageUI(R.page);renderChapterList();
+  });
+  if(Number.isInteger(R.book.pageOffset))action(navigation.source?.verified?'Ripristina i numeri verificati del libro':'Ripristina la numerazione del PDF',async()=>{delete R.book.pageOffset;await saveNavigation();updatePageUI(R.page);renderChapterList();});
+  if(navigation.source?.verified)action('Ripristina l’indice verificato',async()=>{
+    navigation.chapters=structuredClone(navigation.source.chapters);R.book.chapters=navigation.chapters;navigation.candidates=[];
+    await saveNavigation();renderChapterList();
+  });
+  else action('Riconosci indice dalle prime pagine',scanContents);
+  action('Aggiungi questa pagina all’indice',async()=>{
+    const title=prompt('Titolo del capitolo');if(!title?.trim())return;
+    navigation.chapters.push({title:title.trim(),page:R.page});R.book.chapters=navigation.chapters;
+    await saveNavigation();renderChapterList();
+  });
+  if(navigation.candidates.length){
+    const notice=document.createElement('p');notice.className='panel-empty';notice.textContent='Voci riconosciute automaticamente: controlla titolo e pagina prima di salvarle. Quelle senza corrispondenza restano escluse.';body.append(notice);
+    action('Salva le voci riconosciute',async()=>{
+      const seen=new Set(navigation.chapters.map(c=>`${c.title}:${chapterPage(c)}`));
+      for(const c of navigation.candidates){const page=chapterPage(c),key=`${c.title}:${page}`;if(page&&!seen.has(key)){navigation.chapters.push(c);seen.add(key);}}
+      R.book.chapters=navigation.chapters;R.book.indexReviewed=true;navigation.candidates=[];await saveNavigation();renderChapterList();
+    });
+  }
+  function chapterRow(c,parent,entries){
+    const page=chapterPage(c),button=document.createElement('button');button.className='item';button.disabled=!page;
+    const title=document.createElement('p');title.className='item-quote';title.textContent=c.title;
+    const meta=document.createElement('span');meta.className='item-page';meta.textContent=page?(c.endPage?`Pagine ${printedPage(page)}–${printedPage(c.endPage)}`:`Pagina ${printedPage(page)}`):`Pagina ${c.label} · imposta la numerazione`;
+    button.append(title,meta);button.onclick=()=>{closePanel();renderSpread(page);};
+    const row=document.createElement('div');row.className='chapter-row';
+    const edit=document.createElement('button');edit.className='chapter-edit';edit.textContent='Modifica';edit.setAttribute('aria-label',`Modifica o rimuovi ${c.title}`);
+    edit.onclick=async()=>{
+      const title=prompt('Titolo del capitolo (lascia vuoto per rimuoverlo)',c.title);
+      if(title===null)return;
+      if(!title.trim()){
+        entries.splice(entries.indexOf(c),1);
+      }else{
+        const value=prompt('Pagina del libro, oppure PDF e numero',page?printedPage(page):c.label);
+        if(value===null)return;
+        const target=BookNavigation.resolve(value,R.doc.numPages,navigation.labels,R.book.pageOffset);
+        if(!target){toast('Pagina non trovata');return;}
+        c.title=title.trim();
+        if(c.page!==target){delete c.endPage;delete c.children;}
+        c.page=target;c.label=printedPage(target);
+      }
+      R.book.chapters=navigation.chapters;await saveNavigation();renderChapterList();
+    };
+    row.append(button,edit);parent.append(row);
+    if(c.children?.length){
+      const group=document.createElement('details');group.className='chapter-sections';
+      group.open=R.page>=page && R.page<=(c.endPage||page);
+      const summary=document.createElement('summary');summary.textContent=c.childrenTitle || 'Sezioni del capitolo';group.append(summary);
+      for(const child of c.children)chapterRow(child,group,c.children);
+      parent.append(group);
+    }
+  }
+  for(const c of navigation.chapters)chapterRow(c,body,navigation.chapters);
+  for(const c of navigation.candidates)chapterRow(c,body,navigation.candidates);
+  if(!navigation.chapters.length&&!navigation.candidates.length){const empty=document.createElement('p');empty.className='panel-empty';empty.textContent='Nessun capitolo salvato. Il riconoscimento usa il testo delle prime 24 pagine; per indici scansionati serve OCR.';body.append(empty);}
+}
+async function saveNavigation(){
+  try{await DB.put('bookMeta',bookMetadata(R.book));}catch{toast('Impostazioni non salvate: controlla lo spazio disponibile');}
+}
+async function scanContents(){
+  const doc=R.doc,version=++navigationVersion;stopSharpen();
+  if(doc.navigation){
+    navigation.candidates=doc.navigation.candidates || [];
+    navigation.status=navigation.candidates.length?`${navigation.candidates.length} voci da verificare.`:'Nessun indice testuale riconosciuto durante la preparazione. Per le scansioni serve OCR.';
+    renderChapterList();scheduleSharpen();return;
+  }
+  navigation.status='Analizzo le prime pagine…';renderChapterList();
+  const candidates=[],seen=new Set();let chars=0;
+  try{
+    for(let n=1;n<=Math.min(24,doc.numPages);n++){
+      if(version!==navigationVersion || doc!==R.doc || panelMode!=='chapters')return;
+      const page=await doc.getPage(n),content=await page.getTextContent();
+      if(!PageStore.usesPage(n))page.cleanup();
+      if(version!==navigationVersion || doc!==R.doc)return;
+      const lines=BookNavigation.lines(content);chars+=lines.join('').length;
+      const indexPage=lines.slice(0,12).some(line=>/\b(indice|sommario|contents)\b/i.test(line));
+      if(indexPage)for(const c of BookNavigation.candidates(lines,n)){
+        const key=`${c.title}:${c.label}`;if(!seen.has(key)){seen.add(key);candidates.push(c);}
+      }
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    navigation.candidates=candidates;
+    navigation.status=candidates.length?`${candidates.length} voci da verificare.`:chars?'Indice non riconosciuto: puoi aggiungere i capitoli manualmente.':'Queste pagine non contengono testo estraibile: serve OCR.';
+  }catch{if(version===navigationVersion)navigation.status='Analisi interrotta. Riprova quando sei online.';}
+  finally{if(version===navigationVersion && doc===R.doc){renderChapterList();scheduleSharpen();}}
+}
 
 function renderMarkList(){
   const body = $('#panel-body'); body.innerHTML = '';
@@ -932,9 +1087,10 @@ function renderMarkList(){
     it.className = 'item';
     it.innerHTML =
       `<div class="item-top"><span class="dot" style="background:${COLORS[m.color]}"></span>
-       <span class="item-page">Pagina ${m.page}</span></div>
+       <span class="item-page"></span></div>
        <p class="item-quote"></p>${m.note ? '<p class="item-note"></p>' : ''}`;
     it.querySelector('.item-quote').textContent = m.text || '(evidenziazione)';
+    it.querySelector('.item-page').textContent = `Pagina ${printedPage(m.page)}`;
     if (m.note) it.querySelector('.item-note').textContent = m.note;
     it.onclick = () => { closePanel(); renderSpread(m.page); };
     body.appendChild(it);
@@ -949,12 +1105,17 @@ async function runSearch(q){
   body.innerHTML = '<p class="panel-empty">Cerco…</p>';
   const needle = q.toLowerCase(), hits = [];
   try{
+  const indexedText=doc.getSearchText?await doc.getSearchText():null;
   for (let p = 1; p <= doc.numPages && hits.length < 120; p++){
     if(version!==searchVersion || doc!==R.doc)return;
+    let text;
+    if(indexedText)text=indexedText[p-1];
+    else{
     const page=await doc.getPage(p),tc=await page.getTextContent();
     if(version!==searchVersion || doc!==R.doc)return;
-    if(!PageStore.snapshot().keys.some(k=>k.startsWith(`${p}:`)))page.cleanup();
-    const text = tc.items.map(i => i.str).join(' ');
+    if(!PageStore.usesPage(p))page.cleanup();
+    text = tc.items.map(i => i.str).join(' ');
+    }
     const low = text.toLowerCase();
     let i = low.indexOf(needle);
     while (i !== -1 && hits.length < 120){
@@ -969,7 +1130,8 @@ async function runSearch(q){
   for (const h of hits){
     const it = document.createElement('button');
     it.className = 'item';
-    it.innerHTML = `<div class="item-top"><span class="item-page">Pagina ${h.page}</span></div><p class="item-quote"></p>`;
+    it.innerHTML = '<div class="item-top"><span class="item-page"></span></div><p class="item-quote"></p>';
+    it.querySelector('.item-page').textContent = `Pagina ${printedPage(h.page)}`;
     it.querySelector('.item-quote').textContent = '…' + h.snip + '…';
     it.onclick = () => { closePanel(); renderSpread(h.page); };
     body.appendChild(it);
@@ -978,6 +1140,7 @@ async function runSearch(q){
 
 /* ---------------- Eventi ---------------- */
 $('#btn-add').onclick = $('#btn-add-empty').onclick = () => $('#file-input').click();
+$('#btn-chapters').onclick=()=>{if(R.doc)openPanel('chapters');};
 $('#file-input').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 document.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
   document.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('is-on'));
@@ -1003,7 +1166,7 @@ $('#page-badge').onclick = () => {
   const pop = $('#page-pop');
   const on = pop.classList.toggle('is-on');
   $('#page-badge').setAttribute('aria-expanded', on);
-  if (on) $('#pp-number').value = R.page;
+  if (on) $('#pp-number').value = printedPage(R.page);
 };
 $('#pp-slider').oninput = e => {
   $('#pp-number').value = e.target.value;
@@ -1012,8 +1175,9 @@ $('#pp-slider').oninput = e => {
 };
 $('#page-form').onsubmit = e => {
   e.preventDefault();
-  const n = $('#pp-number').valueAsNumber;
+  const n = BookNavigation.resolve($('#pp-number').value,R.doc?.numPages,navigation.labels,R.book?.pageOffset);
   if (R.doc && Number.isInteger(n) && n >= 1 && n <= R.doc.numPages) { hidePops(); renderSpread(n); }
+  else toast('Pagina non trovata. Per il numero PDF scrivi, ad esempio, PDF 25');
 };
 $('#zoom-reset').onclick = () => resetView();
 $('#pp-slider').onchange = e => {
@@ -1161,6 +1325,7 @@ function readerBusy(){
     performance.now()<wheelBusyUntil || swipeAnimation?.playState==='running';
 }
 function stopSharpen(){
+  PageStore.stopBackground();
   clearTimeout(sharpenTimer);if(idleHandle!==null){window.cancelIdleCallback?.(idleHandle);idleHandle=null;}
   qualityVersion++;qualityTask?.cancel();qualityTask=null;
 }
@@ -1241,6 +1406,7 @@ async function sharpenPages(){
     if(slot.density>=density*.95) continue;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
+    try{
     qualityTask=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
     const task=qualityTask;
     task.onContinue=resume=>{if(job!==qualityVersion || readerBusy()) task.cancel();else resume();};
@@ -1250,6 +1416,7 @@ async function sharpenPages(){
     if (version !== renderVersion || zoom !== R.zoom || readerBusy()) return;
     canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;
     const oldCanvas=slot.canvas;oldCanvas.replaceWith(canvas);oldCanvas.width=0;oldCanvas.height=0;slot.canvas=canvas;slot.density=density;PageStore.update(slot.view,canvas,density);
+    }finally{if(!canvas.isConnected){canvas.width=0;canvas.height=0;}}
   }
 }
 $('#stage').addEventListener('touchstart',e=>{

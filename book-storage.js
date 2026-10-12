@@ -170,6 +170,6 @@ class BookRangeTransport extends pdfjsLib.PDFDataRangeTransport{
 }
 function bookSource(book,onError){
   // Keep HTTP ranges enabled; disabling streaming makes disableAutoFetch effective.
-  if(book.url)return {url:book.url,disableStream:true,disableAutoFetch:true,rangeChunkSize:131072};
-  return {range:new BookRangeTransport(book,onError),disableStream:true,disableAutoFetch:true,rangeChunkSize:131072};
+  if(book.url)return {url:book.url,disableStream:true,disableAutoFetch:true,rangeChunkSize:131072,isEvalSupported:false};
+  return {range:new BookRangeTransport(book,onError),disableStream:true,disableAutoFetch:true,rangeChunkSize:131072,isEvalSupported:false};
 }

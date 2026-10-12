@@ -74,6 +74,7 @@
       <button id="btn-search" class="bar-btn" aria-label="Cerca">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       </button>
+      <button id="btn-chapters" class="bar-btn" aria-label="Indice e pagine"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M3 6h1M3 12h1M3 18h1"/></svg></button>
       <button id="btn-notes" class="bar-btn" aria-label="Note ed evidenziazioni">
         <svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z"/><path d="M9 11h7M9 15h5"/></svg>
       </button>
@@ -110,7 +111,7 @@
     <button id="pp-prev" class="bar-btn" aria-label="Pagina precedente">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-    <form id="page-form"><label for="pp-number">Pagina</label><input id="pp-number" type="number" min="1" value="1" required inputmode="numeric"><span id="pp-total"></span><button class="btn-plain" type="submit">Vai</button></form>
+    <form id="page-form"><label for="pp-number">Pagina del libro</label><input id="pp-number" type="text" value="1" required aria-label="Pagina del libro, oppure PDF e numero" autocapitalize="off"><span id="pp-total"></span><button class="btn-plain" type="submit">Vai</button></form>
     <input aria-label="Seleziona pagina" id="pp-slider" type="range" min="1" max="1" value="1">
     <button id="pp-next" class="bar-btn" aria-label="Pagina successiva">
       <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
@@ -217,6 +218,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="book-storage.js"></script>
+<script src="prepared-book.js"></script>
+<script src="book-navigation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

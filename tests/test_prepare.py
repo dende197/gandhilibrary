@@ -1,0 +1,98 @@
+import importlib.util
+import json
+import hashlib
+import copy
+from pathlib import Path
+import tempfile
+import unittest
+import pymupdf
+
+spec = importlib.util.spec_from_file_location('prepare', Path(__file__).resolve().parents[1] / 'tools/prepare_library.py')
+builder = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(builder)
+
+
+class PreparationTest(unittest.TestCase):
+    def test_sections_preserve_text_geometry_colours_and_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'source'
+            (root / 'library').mkdir(parents=True)
+            source = root / 'library/book.pdf'
+            with pymupdf.open() as doc:
+                for n in range(19):
+                    page = doc.new_page(width=500, height=700)
+                    page.insert_text((50, 70), f'Page {n + 1} - Testo selezionabile')
+                    page.draw_rect(pymupdf.Rect(40, 100, 200, 250), fill=(0, 0.8, 0.9, 0.1))
+                    doc.xref_set_key(page.xref, 'Group', '<</S/Transparency/CS/DeviceCMYK/I true>>')
+                doc.set_page_labels([{'startpage': 0, 'prefix': '', 'style': 'r', 'firstpagenum': 1},
+                                     {'startpage': 3, 'prefix': '', 'style': 'D', 'firstpagenum': 1}])
+                doc.set_toc([[1, 'Capitolo uno', 4]])
+                doc.save(source)
+            original = source.read_bytes()
+            (root / 'library/catalog.json').write_text(json.dumps([{'id': 'test', 'title': 'Test', 'url': 'library/book.pdf'}]))
+            out = Path(tmp) / 'site'
+            builder.prepare(root, out, section_pages=8)
+            self.assertEqual(source.read_bytes(), original)
+            book = json.loads((out / 'library/catalog.json').read_text())[0]
+            self.assertNotIn('url', book)
+            cover = pymupdf.Pixmap(out / book['coverUrl'])
+            self.assertEqual(cover.width, 420)
+            self.assertGreater(cover.height, 0)
+            manifest_path = out / book['prepared']
+            manifest = json.loads(manifest_path.read_text())
+            self.assertEqual([s['count'] for s in manifest['sections']], [8, 8, 3])
+            self.assertEqual(manifest['navigation']['labels'][3], '1')
+            self.assertEqual(manifest['navigation']['chapters'][0]['page'], 4)
+            with pymupdf.open(source) as src:
+                for section in manifest['sections']:
+                    with pymupdf.open(manifest_path.parent / section['url']) as pdf:
+                        for i, page in enumerate(pdf):
+                            ref = src[section['first'] - 1 + i]
+                            self.assertEqual(page.rect, ref.rect)
+                            self.assertEqual(page.get_text(), ref.get_text())
+                            self.assertEqual(page.get_pixmap().samples, ref.get_pixmap().samples)
+            self.assertFalse((out / 'library/book.pdf').exists())
+            with self.assertRaises(ValueError):
+                builder.prepare(root, out)
+
+    def test_reviewed_index_is_bound_to_source_and_survives_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'source'
+            (root / 'library').mkdir(parents=True)
+            source = root / 'library/book.pdf'
+            with pymupdf.open() as doc:
+                for i in range(3):
+                    doc.new_page().insert_text((40, 40), f'Book page {i}')
+                doc.save(source)
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            nav = {'version': 1, 'verified': True, 'sourceSha256': digest, 'pages': 3,
+                   'labels': ['Copertina', '1337', 'σ1'], 'candidates': [],
+                   'chapters': [{'title': 'Capitolo', 'page': 2, 'label': '1337', 'endPage': 3,
+                                'children': [{'title': 'Esercizi', 'page': 3, 'label': 'σ1'}]}]}
+            metadata = root / 'library/navigation.json'
+            metadata.write_text(json.dumps(nav))
+            book = {'id': 'test', 'title': 'Test', 'url': 'library/book.pdf',
+                    'navigationUrl': 'library/navigation.json'}
+            (root / 'library/catalog.json').write_text(json.dumps([book]))
+            builder.prepare(root, Path(tmp) / 'site')
+            built = json.loads((Path(tmp) / 'site/library/catalog.json').read_text())[0]
+            manifest = json.loads((Path(tmp) / 'site' / built['prepared']).read_text())
+            self.assertEqual(manifest['navigation'], nav)
+            self.assertNotIn('navigationUrl', built)
+            for bad in [dict(nav, sourceSha256='different-edition'), dict(nav, pages=4),
+                        dict(nav, labels=['1', '1', '2'])]:
+                with self.assertRaises(ValueError):
+                    builder.reviewed_navigation(bad, 3, digest)
+            bad = copy.deepcopy(nav)
+            bad['chapters'][0]['children'][0]['page'] = 1
+            with self.assertRaises(ValueError):
+                builder.reviewed_navigation(bad, 3, digest)
+            nav['chapters'][0]['title'] = 'Titolo corretto'
+            metadata.write_text(json.dumps(nav))
+            builder.prepare(root, Path(tmp) / 'updated')
+            changed = json.loads((Path(tmp) / 'updated/library/catalog.json').read_text())[0]
+            self.assertNotEqual(built['prepared'], changed['prepared'], 'Metadata edits invalidate cached manifests')
+
+
+if __name__ == '__main__':
+    unittest.main()

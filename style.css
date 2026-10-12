@@ -62,7 +62,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   transition:transform .18s cubic-bezier(.2,.8,.3,1);
 }
 .card:active .cover{transform:scale(.965)}
-.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover img{width:100%;height:100%;object-fit:contain;display:block}
 .cover-fallback{width:100%;height:100%;display:grid;place-items:center;padding:14px;
   font:600 15px/1.25 ui-serif,"New York",Georgia,serif;color:var(--ink-2);text-align:center}
 .bar-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.12)}
@@ -306,3 +306,15 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #reader-status{display:none;position:absolute;top:45%;left:24px;right:24px;text-align:center;color:var(--ink-2);font-size:15px}
 #reader.is-loading #reader-status{display:block}
 #reader.is-loading #stage,#reader.is-loading .reader-status{visibility:hidden}
+
+.chapter-action { display:block; width:100%; padding:13px 16px; margin:8px 0; text-align:left; color:var(--accent); background:var(--fill); border:0; border-radius:10px; font:inherit; cursor:pointer; }
+.item:disabled { opacity:.55; cursor:default; }
+.chapter-row { display:flex; align-items:center; gap:6px; }
+.chapter-row .item { flex:1; min-width:0; }
+.chapter-edit { flex:none; color:var(--accent); font:inherit; font-size:12px; padding:12px 0 12px 6px; }
+.chapter-settings { margin-bottom:16px; }
+.chapter-settings summary,.chapter-sections summary { padding:12px 0; min-height:44px; cursor:pointer; color:var(--accent); font-size:14px; }
+.chapter-sections { padding-left:16px; margin-bottom:10px; border-left:2px solid var(--fill); }
+.chapter-sections .item-quote { font-size:14px; }
+#pp-number { width:90px; }
+@media(max-width:480px) { .bar-group { gap:0; } .bar-group .bar-btn { width:34px; min-width:34px; } #r-title { min-width:0; } }
