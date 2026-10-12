@@ -1,6 +1,6 @@
 /* Printed page labels are separate from stable, one-based PDF annotation coordinates. */
 const BookNavigation=(()=>{
-  const normalized=value=>String(value).trim().toLowerCase().replace(/^sigma\s*(?=\d)/,'σ').replace(/^([icσ])\s+(?=\d)/,'$1');
+  const normalized=value=>String(value).trim().toLowerCase().replace(/^sigma\s*(?=\d)/,'σ').replace(/^(clil|tb|[a-zσ])\s+(?=\d)/,'$1');
   function label(page,labels,offset=null){
     if(Number.isInteger(offset))return page-offset>0?String(page-offset):`PDF ${page}`;
     return labels?.[page-1] || String(page);

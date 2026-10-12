@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: tools/requirements.txt
       - run: pip install -r tools/requirements.txt
       - run: python -m unittest discover -s tests -p 'test_*.py'
-      - run: node tests/navigation.cjs && node tests/math-navigation.cjs && node tests/literature-navigation.cjs && node tests/range-transport.cjs && node tests/prepared-book.cjs
+      - run: node tests/navigation.cjs && node tests/math-navigation.cjs && node tests/literature-navigation.cjs && node tests/catalog-navigation.cjs && node tests/range-transport.cjs && node tests/prepared-book.cjs
       - run: python tools/prepare_library.py --output "$RUNNER_TEMP/scaffale-site"
       - uses: actions/upload-pages-artifact@v3
         with:

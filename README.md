@@ -42,13 +42,13 @@ Il workflow è manuale. Esegue i test di preparazione e dei moduli, genera il si
 
 Il pulsante **Indice e pagine** apre capitoli e impostazioni di numerazione.
 
-- Vengono usate le etichette `PageLabels` del PDF, inclusi numeri romani, copertine e numerazioni che ricominciano. Sei dei dieci libri locali ne hanno già di utili.
+- Vengono usate le etichette `PageLabels` del PDF, inclusi numeri romani, copertine e numerazioni che ricominciano. Tutti i dieci libri del catalogo hanno ora una mappa verificata che integra o corregge queste etichette.
 - Nel selettore si digita la pagina stampata, ad esempio `25` o `IV`. Per una posizione assoluta si scrive `PDF 25`. Etichette duplicate richiedono la posizione PDF esplicita.
 - **Imposta il numero stampato su questa pagina** salva una corrispondenza manuale continua, utile nei libri senza etichette. La si può annullare per tornare ai metadati PDF. Se la numerazione ricomincia a metà libro, un singolo scarto non basta: usare le etichette native oppure il numero PDF.
 - Si usano prima i segnalibri incorporati. In loro assenza, **Riconosci indice dalle prime pagine** analizza il testo delle prime 24 pagine, cercando titoli e numeri nelle pagine di indice. Nei libri preparati questa analisi avviene sul computer durante la preparazione.
 - Le voci estratte sono proposte da controllare, con link cliccabili. **Salva le voci riconosciute** conserva quelle che hanno una pagina corrispondente. Con **Modifica** si correggono titolo e pagina, oppure si lascia vuoto il titolo per eliminare una voce. Si possono anche aggiungere capitoli manualmente dalla pagina corrente.
 
-Il riconoscimento è euristico: indici su più colonne, titoli spezzati o numerazioni particolari possono richiedere correzioni. Non c'è OCR automatico nel browser. Per Matematica blu 2.0 volume 5 è inclusa una mappa verificata con OCR locale e controllo visivo delle pagine. Amaldi, Chimica e Performer nel catalogo locale non hanno testo estraibile nelle prime pagine analizzate: richiedono ancora OCR o capitoli manuali. La preparazione non inventa testo selezionabile nelle scansioni.
+Il riconoscimento è euristico: indici su più colonne, titoli spezzati o numerazioni particolari possono richiedere correzioni. Non c'è OCR automatico nel browser. Tutti i dieci libri inclusi hanno mappe verificate con confronto del testo oppure OCR locale e controllo visivo. Amaldi, Chimica e Performer sono stati indicizzati a partire dalle scansioni. Per futuri PDF personali il riconoscimento resta una proposta da verificare, non un indice automaticamente certificato. La preparazione non inventa testo selezionabile nelle scansioni.
 
 ## Matematica blu 2.0, volume 5
 
@@ -70,6 +70,14 @@ Le 964 pagine hanno etichette distinte. La numerazione editoriale del corpo va d
 
 Esempi: `285` apre la vita di Goldoni, `640` I Promessi Sposi, `777` L’infinito. La mappa `library/navigation/letteratura-2.json` è verificata contro lo SHA-256 dell’originale durante la preparazione, come per matematica. La [scheda di verifica](docs/letteratura-2.md) documenta le corrispondenze. Le risorse della colonna azzurra dell’indice, accessibili solo sulla piattaforma dell’editore, non sono presentate come pagine del PDF.
 
+## Altri otto libri: indici e numerazione verificati
+
+Anche Chimica, Amaldi 3, Performer 2, La forza del pensiero 3A/3B e Storia e storiografia PLUS 2/3A/3B hanno indici verificati, con unità, capitoli e numeri reali del libro. Le mappe comprendono **114 capitoli principali**, oltre a paragrafi, ripasso e appendici. Le copertine restano immagini leggere e non richiedono l’apertura dei PDF nella home.
+
+Esempi nel selettore: `B114` (o `B 114`) in chimica; `P1` in fisica; `TB44.1` per la prima pagina della scheda Text Bank 44 in inglese. Gli inserti hanno numerazione distinta e non alterano i salti alle pagine successive del volume. `PDF 25` resta sempre disponibile per una posizione assoluta.
+
+La [scheda di verifica degli otto libri](docs/catalog-navigation.md) documenta aperture, intervalli, hash e correzioni. Le modifiche personali precedenti restano salvate: per adottare l’indice fornito, usare **Personalizza indice e pagine → Ripristina l’indice verificato**. I PDF originali e le annotazioni non vengono spostati.
+
 ## Lettura e annotazioni
 
 - **Aggiungi PDF** importa sul dispositivo; non invia file a un server.
@@ -88,6 +96,7 @@ Il service worker conserva l'interfaccia e PDF.js. Non conserva automaticamente 
 node tests/navigation.cjs
 node tests/math-navigation.cjs
 node tests/literature-navigation.cjs
+node tests/catalog-navigation.cjs
 node tests/range-transport.cjs
 node tests/prepared-book.cjs
 python -m unittest discover -s tests -p 'test_*.py'

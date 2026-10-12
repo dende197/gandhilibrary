@@ -6,7 +6,9 @@
     "filename": "Chimica_organica__biochimica__biotecnologie.pdf",
     "bytes": 64451137,
     "url": "library/chimica-organica.pdf",
-    "coverUrl": "library/covers/included-chimica-organica.jpg"
+    "coverUrl": "library/covers/included-chimica-organica.jpg",
+    "navigationUrl": "library/navigation/chimica-organica.json",
+    "sourceSha256": "e10ae7f7e1f40c8373ba2626d99d600cc80d03eb6fa2c64a415404bfc9c02c04"
   },
   {
     "id": "included-matematica-blu-5",
@@ -63,7 +65,9 @@
     "filename": "Il_nuovo_Amaldi_per_i_licei_scientifici_blu_3.pdf",
     "bytes": 77596421,
     "url": "library/amaldi-3.pdf",
-    "coverUrl": "library/covers/included-amaldi-3.jpg"
+    "coverUrl": "library/covers/included-amaldi-3.jpg",
+    "navigationUrl": "library/navigation/amaldi-3.json",
+    "sourceSha256": "98715ad4d3d627047a3384f16249b750571b3fbc445e4152b8cfbdae79060eeb"
   },
   {
     "id": "included-performer-2",
@@ -125,7 +129,9 @@
       "library/performer-2/049.bin",
       "library/performer-2/050.bin"
     ],
-    "coverUrl": "library/covers/included-performer-2.jpg"
+    "coverUrl": "library/covers/included-performer-2.jpg",
+    "navigationUrl": "library/navigation/performer-2.json",
+    "sourceSha256": "f94aa537146da7f1fc56fbf81ef785ffd3ed6c40363bb8a3d7fcf2c65c0642ee"
   },
   {
     "id": "included-forza-pensiero-3a",
@@ -134,7 +140,9 @@
     "filename": "La forza del pensiero 3A - Dalla critica del pensiero dialettico alla filosofia analitica.pdf",
     "bytes": 19669218,
     "url": "library/forza-pensiero-3a.pdf",
-    "coverUrl": "library/covers/included-forza-pensiero-3a.jpg"
+    "coverUrl": "library/covers/included-forza-pensiero-3a.jpg",
+    "navigationUrl": "library/navigation/forza-pensiero-3a.json",
+    "sourceSha256": "fbe8e393c67b2ecf4703584ee0c616b2f68ec084de0a976c97a7cda92cc4aad4"
   },
   {
     "id": "included-forza-pensiero-3b",
@@ -143,7 +151,9 @@
     "filename": "La forza del pensiero 3B - Dalla Scuola di Marburgo a oggi.pdf",
     "bytes": 16626839,
     "url": "library/forza-pensiero-3b.pdf",
-    "coverUrl": "library/covers/included-forza-pensiero-3b.jpg"
+    "coverUrl": "library/covers/included-forza-pensiero-3b.jpg",
+    "navigationUrl": "library/navigation/forza-pensiero-3b.json",
+    "sourceSha256": "fdfc02a7b32544cbd4944adc5a74f2fe8ca88d537298ef97e50440436406b054"
   },
   {
     "id": "included-letteratura-2",
@@ -163,7 +173,9 @@
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.2 - Dall’ancien régime alle soglie del Novecento.pdf",
     "bytes": 39392064,
     "url": "library/storia-2.pdf",
-    "coverUrl": "library/covers/included-storia-2.jpg"
+    "coverUrl": "library/covers/included-storia-2.jpg",
+    "navigationUrl": "library/navigation/storia-2.json",
+    "sourceSha256": "2038b5a550695f2ff0544fe8fca572ace6acb8dbd57813b56fa16914a5334289"
   },
   {
     "id": "included-storia-3a",
@@ -172,7 +184,9 @@
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.3A - Dalla Belle époque alla seconda guerra mondiale.pdf",
     "bytes": 22715198,
     "url": "library/storia-3a.pdf",
-    "coverUrl": "library/covers/included-storia-3a.jpg"
+    "coverUrl": "library/covers/included-storia-3a.jpg",
+    "navigationUrl": "library/navigation/storia-3a.json",
+    "sourceSha256": "5357b71cfb51e25d4e3c4a5dce91547980053a4dc67e8da8cafacb211e8091fc"
   },
   {
     "id": "included-storia-3b",
@@ -181,6 +195,8 @@
     "filename": "Storia e storiografia PLUS Seconda ed. Vol.3B - Dalla Guerra fredda a oggi.pdf",
     "bytes": 31261284,
     "url": "library/storia-3b.pdf",
-    "coverUrl": "library/covers/included-storia-3b.jpg"
+    "coverUrl": "library/covers/included-storia-3b.jpg",
+    "navigationUrl": "library/navigation/storia-3b.json",
+    "sourceSha256": "7e0234a813fb91e5acd2da55e06068c6f323c194fc70417f143719881f352cf4"
   }
 ]
