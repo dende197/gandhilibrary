@@ -47,7 +47,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    stopSharpen();window.order=[];PageStore.prefetch=async()=>order.push('prefetch');
    sharpenPages=async()=>order.push('sharpen');scheduleSharpen();
   });await page.waitForFunction(()=>order.length>=2);
-  assert.deepEqual(await page.evaluate(()=>order.slice(0,2)),['prefetch','sharpen']);
-  assert.deepEqual(errors,[]);console.log(engine.name(),'Canvas commits before delayed text; safe highlights, stale/closed text cancellation and prefetch priority passed');
+  assert.deepEqual(await page.evaluate(()=>order.slice(0,2)),['sharpen','prefetch']);
+  assert.deepEqual(errors,[]);console.log(engine.name(),'Canvas commits before delayed text; safe highlights, stale/closed text cancellation and current-page quality priority passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

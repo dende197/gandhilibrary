@@ -318,3 +318,6 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .chapter-sections .item-quote { font-size:14px; }
 #pp-number { width:90px; }
 @media(max-width:480px) { .bar-group { gap:0; } .bar-group .bar-btn { width:34px; min-width:34px; } #r-title { min-width:0; } }
+
+/* Native-resolution visible PDF area, below annotations and selectable text. */
+.page-detail{position:absolute;z-index:0;pointer-events:none;display:block}

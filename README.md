@@ -11,9 +11,9 @@ Il catalogo può usare due formati:
 
 I testi restano selezionabili quando presenti nell'originale. Ordine, geometria delle pagine e identificativi dei libri restano invariati: le annotazioni continuano a usare il numero PDF originale. Gli originali non vengono riscritti. La preparazione conserva anche i gruppi di trasparenza dei PDF, necessari per mantenere i colori CMYK.
 
-Durante lo scorrimento dei libri preparati, il lettore usa anteprime WebP generate sul computer, fino a 24 KiB ciascuna. Non deve aprire o decodificare il PDF per ogni gesto. Precarica fino a quattro pagine nella direzione di lettura e una dietro; quando ci si ferma per almeno 500 ms carica testo e alta definizione dall’originale. L’anteprima può apparire meno nitida per un istante. Se manca, si usa il PDF come ripiego. Le anteprime non alterano geometria, indici o coordinate delle annotazioni.
+Durante lo scorrimento dei libri preparati, il lettore usa anteprime WebP generate sul computer, fino a 24 KiB ciascuna. Non deve aprire o decodificare il PDF per ogni gesto. Precarica fino a quattro pagine nella direzione di lettura e una dietro; dopo circa 180 ms senza nuovi cambi pagina avvia il caricamento del testo e dell’alta definizione dall’originale, senza aspettare le pagine vicine. Durante i gesti mostra l’anteprima leggera; una volta fermi, ridisegna la zona visibile del PDF alla risoluzione dello schermo, anche con lo zoom. Il tempo necessario dipende dalla rete e dalla complessità della pagina. Se manca, si usa il PDF come ripiego. Le anteprime non alterano geometria, indici o coordinate delle annotazioni.
 
-La cache conserva al massimo 6 canvas, con un budget di 12 milioni di pixel, circa 48 MB RGBA. Pagine visibili possono richiedere un superamento temporaneo; il budget non comprende worker, immagini decodificate, rete e DOM. Il lavoro in preparazione ha al massimo due operazioni simultanee; le richieste superate vengono cancellate e solo l’ultima destinazione può aggiornare pagina e stato di caricamento. Non si accumulano animazioni di cambio pagina. Anche i PDF personali beneficiano della coda limitata, ma non hanno anteprime precalcolate dal server.
+La cache conserva al massimo 6 canvas di base, con un budget di 12 milioni di pixel, circa 48 MB RGBA. Ogni pagina visibile ha inoltre un ritaglio ad alta definizione fino a 6 milioni di pixel: non si ingrandisce in memoria tutta la pagina quando si usa lo zoom. Il ritaglio viene liberato al cambio pagina o alla chiusura del libro. Le pagine visibili e un rendering in corso possono richiedere memoria aggiuntiva; i budget non comprendono worker, immagini decodificate, rete e DOM. Il lavoro in preparazione ha al massimo due operazioni simultanee; le richieste superate vengono cancellate e solo l’ultima destinazione può aggiornare pagina e stato di caricamento. Le richieste più rapide dello schermo si raggruppano in un solo aggiornamento per frame. Una sola breve animazione accompagna il cambio pagina e viene interrotta al gesto successivo; rispetta la preferenza di movimento ridotto. Anche i PDF personali beneficiano della coda limitata, ma non hanno anteprime precalcolate dal server.
 
 Le sezioni PDF inattive vengono eliminate fino a conservarne 3. Quelle ancora usate dai canvas o dal testo restano protette: molti salti casuali possono mantenerne fino al numero delle viste in cache. Chiudere un libro elimina tutti i documenti e il worker. La ricerca nei libri preparati usa un indice testuale separato scaricato solo alla prima ricerca, senza aprire tutte le sezioni.
 
@@ -38,7 +38,7 @@ Per GitHub Pages:
 
 Il workflow è manuale. Esegue i test di preparazione e dei moduli, genera il sito e pubblica solo l'output. Non viene avviato semplicemente modificando i file locali. Lasciando Pages in modalità "Deploy from a branch" si ottengono le correzioni del lettore, ma il catalogo continua a usare gli originali.
 
-[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale di 10 libri produce circa 763 MiB: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
+[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale di 10 libri produce circa 893 MiB, comprese le anteprime: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
 
 ## Indice e numeri del libro
 
@@ -110,6 +110,7 @@ Con Playwright installato e server locale attivo:
 node tests/reader-regressions.cjs
 node tests/reader-performance.cjs
 node tests/reader-rapid-turns.cjs
+node tests/reader-quality.cjs
 node tests/reader-async-text.cjs
 node tests/library-storage.cjs
 TEST_URL=http://localhost:8766 node tests/prepared-reader.cjs
@@ -121,3 +122,5 @@ TEST_URL=http://localhost:8766 node tests/real-books.cjs
 `TEST_WEBKIT=1` seleziona WebKit nelle suite del lettore (tranne il benchmark `real-books`). `PLAYWRIGHT_MODULE` indica il modulo installato; `CHROME_BIN` un Chromium locale. `PDFJS_TEST_DIR` indica una cartella con `pdf.min.js` e `pdf.worker.min.js` 3.11.174 per evitare la rete durante i test; è obbligatoria per `prepared-reader`. `STORAGE_TEST_MB` regola la dimensione dei file sintetici nel test di archiviazione. I test dei libri reali leggono soltanto il catalogo indicato da `TEST_URL` e non inviano i libri a servizi esterni.
 
 Dati e limiti del confronto sono descritti in [docs/performance.md](docs/performance.md). I test desktop e WebKit non misurano i frame o la latenza di Apple Pencil su un iPad fisico.
+
+`reader-quality` controlla il ritorno alla risoluzione nativa con le anteprime vicine bloccate, lo zoom al 300% e un caricamento che termina durante il gesto successivo. `reader-rapid-turns` verifica gesti ripetuti sui libri reali, richieste più frequenti dei frame, destinazione finale, coda limitata e ripiego sul PDF se manca un’anteprima. Sono misure locali, non una garanzia di latenza su un dispositivo fisico.

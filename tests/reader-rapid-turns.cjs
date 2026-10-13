@@ -29,7 +29,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    assert.equal(requests.length,before,'Rapid turns must not start PDF decoding/downloads');
    assert.ok(burst.cache.entries<=6 && burst.cache.pixels<=burst.cache.maxPixels);
    await page.evaluate(()=>scheduleSharpen());
-   await page.waitForFunction(()=>SLOTS[0].view?.textState==='ready' && !SLOTS[0].view?.preview,null,{timeout:30000});
+   await page.waitForFunction(()=>SLOTS[0].view?.textState==='ready' && detailCoversViewport(SLOTS[0]),null,{timeout:30000});
    assert.ok(requests.length>before,'Settled reading restores PDF quality and text');
    console.log(JSON.stringify({engine:engine.name(),book:id,...burst}));
   }
@@ -41,6 +41,17 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   });
   assert.equal(latest.page,370);assert.equal(latest.target,370);assert.equal(latest.busy,false);assert.ok(latest.cache.running<=2);
   await page.unroute('**/preview-*.webp');
+  // Faster than the display refresh rate: coalesce input without a stale frame queue.
+  const extreme=await page.evaluate(async()=>{
+   let maxFrame=0,last=performance.now(),frame;
+   const tick=now=>{maxFrame=Math.max(maxFrame,now-last);last=now;frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
+   for(let i=0;i<70;i++){stepPage(-1);await new Promise(r=>setTimeout(r,1));}
+   const stopped=performance.now();
+   while((SLOTS[0].page!==300 || pageTurning || turnFrame) && performance.now()-stopped<5000)await new Promise(r=>setTimeout(r,16));
+   cancelAnimationFrame(frame);return {page:SLOTS[0].page,target:targetPage,maxFrame,settleMs:performance.now()-stopped,cache:PageStore.snapshot()};
+  });
+  assert.equal(extreme.page,300);assert.equal(extreme.target,300);assert.ok(extreme.cache.running<=2);assert.ok(extreme.settleMs<2000);
+  console.log('Input faster than display refresh',extreme);
   // A missing preview retains access to the original PDF.
   await page.route('**/preview-00450.webp',r=>r.fulfill({status:404,body:'missing'}));
   await page.evaluate(()=>renderSpread(450));assert.equal(await page.evaluate(()=>SLOTS[0].page),450);

@@ -343,20 +343,23 @@ const PageStore = (()=>{
     const version=renderVersion,background=backgroundVersion;
     const busy=()=>version!==renderVersion || (!previews && (background!==backgroundVersion || readerBusy()));
     const steps = (previews && !R.spread?[1,-1,2,3,4]:[1,-1]).map(n=>n*(dir<0?-1:1));
+    const queue=[];
     for(const step of steps){
-      if(busy()) return;
       let from=R.page;
-      const s = Math.sign(step);
-      for(let i=0; i<Math.abs(step); i++) from=adjacentPage(s,from);
+      for(let i=0;i<Math.abs(step);i++)from=adjacentPage(Math.sign(step),from);
       const pages=computePages(from),twoUp=pages[1]!=null;
-      for(const n of pages.filter(Boolean)){
-        if(busy()) return;
-        const k=key(n,twoUp);
-        if(entries.has(k)||pending.has(k)) continue;
-        try{await get(n,twoUp,true);}catch(e){if(!isCancellation(e)) console.warn(e);}
-      }
+      for(const n of pages.filter(Boolean))queue.push({n,twoUp});
     }
+    const run=async()=>{
+      while(queue.length && !busy()){
+        const {n,twoUp}=queue.shift(),k=key(n,twoUp);
+        if(entries.has(k)||pending.has(k))continue;
+        try{await get(n,twoUp,true);}catch(error){if(!isCancellation(error))console.warn(error);}
+      }
+    };
+    await Promise.all(previews?[run(),run()]:[run()]);
   }
+
   function getSync(n,twoUp){
     sync();const k=key(n,twoUp);
     if(!entries.has(k)) return null;
@@ -371,14 +374,14 @@ const PageStore = (()=>{
 let openingVersion=0,loadingBook=null;
 function releaseBook(){
   if(R.book)DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'));
-  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(dbSaveTimer);
+  openingVersion++;renderVersion++;cancelAnimationFrame(turnFrame);turnFrame=0;clearTimeout(rs);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
   pending?.destroy().catch(()=>{});doc?.destroy().catch(()=>{});
   closePanel();hidePops();clearTimeout(searchT);pan=null;pinch=null;swipeAnimation?.cancel();pageTurning=false;
   for(const slot of SLOTS){
-    slot.task?.cancel();slot.page=0;slot.view=null;
+    clearDetail(slot);slot.task?.cancel();slot.page=0;slot.view=null;
     slot.canvas.width=0;slot.canvas.height=0;slot.text.replaceChildren();
     slot.mark.replaceChildren();slot.ink.replaceChildren();
   }
@@ -456,7 +459,8 @@ function debouncedSave(){
     if(R.book) DB.put('bookMeta', bookMetadata(R.book)).catch(()=>toast('Posizione non salvata: controlla lo spazio disponibile'));
   }, 800);
 }
-async function renderSpread(n, preserve = false){
+async function renderSpread(n, preserve = false, turn = 0){
+  cancelAnimationFrame(turnFrame);turnFrame=0;
   stopMotion();
   const oldWidth = $('#spread').offsetWidth;
   const oldHeight = $('#spread').offsetHeight;
@@ -464,7 +468,7 @@ async function renderSpread(n, preserve = false){
   cancelAnimationFrame(zoomFrame); zoomFrame=0;
   stopSharpen();
   const version = ++renderVersion;
-  readingIdleUntil=performance.now()+500;pageTurning=true;
+  readingIdleUntil=performance.now()+180;pageTurning=true;
   $('#stage').setAttribute('aria-busy','true');
   cancelInk();
   pinch = null;
@@ -479,6 +483,8 @@ async function renderSpread(n, preserve = false){
 
   try{
     const commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));
+    // A late download must not reset the next gesture while the finger is down.
+    while(version===renderVersion && (pan || pinch || live))await new Promise(requestAnimationFrame);
     if(version!==renderVersion)return;
     commits.forEach(commit=>commit?.());
     PageStore.trim();
@@ -488,6 +494,7 @@ async function renderSpread(n, preserve = false){
       layoutZoom();
     }else resetView(false);
     updatePageUI(n);R.book.page=n;debouncedSave();
+    if(turn)animateTurn(turn);
     if(R.doc.getPreview?.(1))PageStore.prefetch(turnDirection);
   }catch(error){if(version===renderVersion && !isCancellation(error))throw error;}
   finally{
@@ -498,10 +505,11 @@ async function renderSpread(n, preserve = false){
 }
 
 async function renderSlot(slot,pageNum,twoUp,version){
-  if(!pageNum) return ()=>{slot.wrap.style.display='none';slot.page=0;slot.view=null;};
+  if(!pageNum) return ()=>{clearDetail(slot);slot.wrap.style.display='none';slot.page=0;slot.view=null;};
   const view=await PageStore.get(pageNum,twoUp);
   if(version!==renderVersion) return;
   return ()=>{
+    clearDetail(slot);
     const {canvas,text,width,height}=view;
     slot.wrap.style.display='';slot.wrap.style.width=canvas.style.width;slot.wrap.style.height=canvas.style.height;
     if(slot.canvas!==canvas) slot.canvas.replaceWith(canvas);
@@ -514,7 +522,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
   };
 }
 
-let targetPage = 1, pageTurning = false;
+let targetPage = 1, pageTurning = false, turnFrame = 0, lastTurnAt = 0;
 function adjacentPage(dir, fromPage = targetPage){
   const [left,right]=computePages(fromPage);
   return clamp(!R.spread ? fromPage+dir : dir>0 ? (right||left)+1 : left>2 ? left-2 : 1,1,R.doc.numPages);
@@ -526,23 +534,33 @@ function stepPage(dir){
     settleSwipe();
     return;
   }
+  ++renderVersion;
   targetPage = next;
   updatePageUI(targetPage);
-  triggerPageTurn(dir);
+  turnDirection=dir;pageTurning=true;
+  if(!turnFrame){
+    const commit=()=>{
+      turnFrame=0;if(!R.doc)return;
+      if(pan || pinch){turnFrame=requestAnimationFrame(commit);return;}
+      triggerPageTurn(turnDirection);
+    };
+    turnFrame=requestAnimationFrame(commit);
+  }
 }
 
 /* Attempt a fully synchronous page swap when cached. Returns true if successful. */
 function trySyncSwap(pages, twoUp, dir = 1){
   if(!pages.filter(Boolean).every(p => PageStore.isReady(p, twoUp))) return false;
   ++renderVersion;
-  readingIdleUntil=performance.now()+500;pageTurning=false;
+  readingIdleUntil=performance.now()+180;pageTurning=false;
   $('#stage').setAttribute('aria-busy','false');
   PageStore.protect(pages, twoUp);
   for(let i=0;i<SLOTS.length;i++){
     const slot=SLOTS[i], pageNum=pages[i]??null;
-    if(!pageNum){slot.wrap.style.display='none';slot.page=0;slot.view=null;continue;}
+    if(!pageNum){clearDetail(slot);slot.wrap.style.display='none';slot.page=0;slot.view=null;continue;}
     const view=PageStore.getSync(pageNum,twoUp);
     if(!view) return false;
+    clearDetail(slot);
     const {canvas,text,width,height}=view;
     slot.wrap.style.display='';slot.wrap.style.width=canvas.style.width;slot.wrap.style.height=canvas.style.height;
     if(slot.canvas!==canvas) slot.canvas.replaceWith(canvas);
@@ -562,6 +580,15 @@ function trySyncSwap(pages, twoUp, dir = 1){
   return true;
 }
 
+function animateTurn(dir){
+  const now=performance.now(),rapid=now-lastTurnAt<160;lastTurnAt=now;
+  swipeAnimation?.cancel();
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  swipeAnimation=$('#zoom-frame').animate([
+    {transform:`translate3d(${dir*(rapid?8:28)}px,0,0)`},
+    {transform:'translate3d(0,0,0)'}
+  ],{duration:rapid?65:150,easing:'cubic-bezier(.2,.7,.2,1)'});
+}
 function triggerPageTurn(dir){
   hidePops();stopMotion();stopSharpen();cancelInk();
   turnDirection=dir || turnDirection;
@@ -569,11 +596,12 @@ function triggerPageTurn(dir){
   $('#zoom-frame').style.transform='';
   const pages=computePages(targetPage),twoUp=pages[1]!=null;
   if(trySyncSwap(pages,twoUp,dir)){
+    animateTurn(dir);
     if(R.doc.getPreview?.(1))PageStore.prefetch(turnDirection);
     scheduleSharpen();return;
   }
   // New requests supersede old work; never queue a page-turn animation.
-  renderSpread(targetPage).catch(error=>{
+  renderSpread(targetPage,false,dir).catch(error=>{
     if(!isCancellation(error)){console.error(error);toast('Impossibile aprire la pagina');}
   });
 }
@@ -1332,7 +1360,7 @@ function verticalMove(delta,bounds){
 let idleHandle=null,wheelBusyUntil=0;
 function readerBusy(){
   return !R.doc || !$('#reader').classList.contains('is-active') || document.hidden ||
-    !!(pinch || pan || live || erasing || motionFrame || zoomFrame || pageTurning) ||
+    !!(pinch || pan || live || erasing || motionFrame || zoomFrame || pageTurning || turnFrame) ||
     performance.now()<Math.max(wheelBusyUntil,readingIdleUntil) || swipeAnimation?.playState==='running';
 }
 function stopSharpen(){
@@ -1343,20 +1371,24 @@ function stopSharpen(){
 function stopMotion(){cancelAnimationFrame(motionFrame);motionFrame=0;pan=null;}
 function scheduleSharpen(){
   clearTimeout(sharpenTimer);
-  if(idleHandle!==null){window.cancelIdleCallback?.(idleHandle);idleHandle=null;}
-  if(document.hidden || !$('#reader').classList.contains('is-active')) return;
-  sharpenTimer=setTimeout(()=>{
+  if(document.hidden || !$('#reader').classList.contains('is-active'))return;
+  const delay=Math.max(120,readingIdleUntil-performance.now()+20,wheelBusyUntil-performance.now()+20);
+  sharpenTimer=setTimeout(async()=>{
     if(readerBusy()){scheduleSharpen();return;}
-    const run=async()=>{
-      idleHandle=null;
-      if(readerBusy()){scheduleSharpen();return;}
-      for(const slot of SLOTS) if(slot.view) PageStore.prepareText(slot.view);
-      try{await PageStore.prefetch();if(!readerBusy()) await sharpenPages();}
-      catch(error){if(!isCancellation(error)) console.warn('Preparazione pagine:',error);}
-    };
-    if(window.requestIdleCallback) idleHandle=requestIdleCallback(run,{timeout:1000});else run();
-  },350);
+    const version=renderVersion;
+    for(const slot of SLOTS)if(slot.view)PageStore.prepareText(slot.view);
+    try{
+      // Current-page quality must never wait for neighbours or idle-callback availability.
+      await sharpenPages();
+      if(version===renderVersion && !readerBusy())PageStore.prefetch(turnDirection);
+    }catch(error){
+      if(!isCancellation(error))console.warn('Preparazione pagina:',error);
+    }finally{
+      if(version===renderVersion && R.doc && SLOTS.some(slot=>slot.page && !detailCoversViewport(slot)))scheduleSharpen();
+    }
+  },delay);
 }
+
 const touchDist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
 function layoutZoom(){
   $('#spread').style.transform=`translate3d(${camera.x}px,${camera.y}px,0) scale(${R.zoom})`;
@@ -1401,37 +1433,54 @@ function coast(p){
   };
   motionFrame=requestAnimationFrame(tick);
 }
+function clearDetail(slot){
+  if(slot.detail){slot.detail.remove();slot.detail.width=0;slot.detail.height=0;}
+  slot.detail=null;slot.detailRegion=null;
+}
+function visibleRegion(slot){
+  const bounds=$('#stage').getBoundingClientRect(),rect=slot.wrap.getBoundingClientRect();
+  const width=parseFloat(slot.wrap.style.width),height=parseFloat(slot.wrap.style.height);
+  const x=clamp((bounds.left-rect.left)/R.zoom,0,width),y=clamp((bounds.top-rect.top)/R.zoom,0,height);
+  const right=clamp((bounds.right-rect.left)/R.zoom,0,width),bottom=clamp((bounds.bottom-rect.top)/R.zoom,0,height);
+  if(right<=x || bottom<=y)return null;
+  // Render screen pixels at native display density, including while zoomed.
+  const density=Math.min((devicePixelRatio||1)*R.zoom,Math.sqrt(6000000/((right-x)*(bottom-y))));
+  return {x,y,width:right-x,height:bottom-y,density,zoom:R.zoom};
+}
+function detailCoversViewport(slot){
+  const wanted=visibleRegion(slot),r=slot.detailRegion;
+  if(!wanted)return true;
+  return !!(slot.detail && r && r.view===slot.view && r.density>=wanted.density*.99 &&
+    r.x<=wanted.x+.5 && r.y<=wanted.y+.5 && r.x+r.width>=wanted.x+wanted.width-.5 && r.y+r.height>=wanted.y+wanted.height-.5);
+}
 async function sharpenPages(){
-  if(readerBusy()) return;
-  const job=++qualityVersion;
+  if(readerBusy())return;
+  const job=++qualityVersion,version=renderVersion;
   qualityTask?.cancel();
-  const version = renderVersion, zoom = R.zoom;
-  for (const slot of SLOTS){
-    if (!slot.page) continue;
-    const view=slot.view;
-    if(!view)continue;
-    const page = await PageStore.ensurePDF(view);
-    if(job!==qualityVersion || version!==renderVersion || readerBusy()) return;
-    const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
-    const vp = page.getViewport({scale});
-    // Bound backing storage for Safari on large documents.
-    const density = Math.min((devicePixelRatio || 1) * zoom, 2.2, Math.sqrt(3500000/(vp.width*vp.height)));
-    if(!view.preview && slot.density>=density*.95) continue;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
+  for(const slot of SLOTS){
+    if(!slot.page || !slot.view || detailCoversViewport(slot))continue;
+    const view=slot.view,page=await PageStore.ensurePDF(view);
+    if(job!==qualityVersion || version!==renderVersion || readerBusy())return;
+    const region=visibleRegion(slot);if(!region)continue;
+    const {x,y,width,height,density}=region;
+    const scale=parseFloat(slot.wrap.style.width)/page.getViewport({scale:1}).width;
+    const canvas=document.createElement('canvas');canvas.className='page-detail';
+    canvas.width=Math.ceil(width*density);canvas.height=Math.ceil(height*density);
+    canvas.style.cssText=`left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
     try{
-    qualityTask=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
-    const task=qualityTask;
-    task.onContinue=resume=>{if(job!==qualityVersion || readerBusy()) task.cancel();else resume();};
-    await task.promise;
-    if(job!==qualityVersion) return;
-    qualityTask=null;
-    if (version !== renderVersion || zoom !== R.zoom || readerBusy()) return;
-    canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;view.preview=false;
-    const oldCanvas=slot.canvas;oldCanvas.replaceWith(canvas);oldCanvas.width=0;oldCanvas.height=0;slot.canvas=canvas;slot.density=density;PageStore.update(slot.view,canvas,density);
+      const task=qualityTask=page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:page.getViewport({scale}),
+        transform:[density,0,0,density,-x*density,-y*density]});
+      task.onContinue=resume=>requestAnimationFrame(()=>{
+        if(job!==qualityVersion || version!==renderVersion || readerBusy())task.cancel();else resume();
+      });
+      await task.promise;
+      if(job!==qualityVersion || version!==renderVersion || slot.view!==view || readerBusy())return;
+      qualityTask=null;clearDetail(slot);slot.detail=canvas;slot.detailRegion={...region,view};
+      slot.wrap.insertBefore(canvas,slot.text);
     }finally{if(!canvas.isConnected){canvas.width=0;canvas.height=0;}}
   }
 }
+
 $('#stage').addEventListener('touchstart',e=>{
   if(!R.doc) return;
   settleSwipe();stopMotion();stopSharpen();
