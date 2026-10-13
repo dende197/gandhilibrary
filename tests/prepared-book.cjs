@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const fixtures=Array.from({length:8},(_,i)=>({first:i*2+1,count:2,url:`${i}.pdf`}));
-const destroyed=[],loads=[];let destroyedWorkers=0;
+const destroyed=[],loads=[];let destroyedWorkers=0,createdWorkers=0;
 const context=vm.createContext({URL,AbortController,DOMException,Map,Set,Promise,setTimeout,clearTimeout,
  location:{href:'https://example.test/app/'},
  fetch:async()=>({ok:true,json:async()=>({version:1,pages:16,sections:fixtures,navigation:{labels:null}})}),
- pdfjsLib:{PDFWorker:class{destroy(){destroyedWorkers++;}},getDocument(options){
+ pdfjsLib:{PDFWorker:class{constructor(){createdWorkers++;}destroy(){destroyedWorkers++;}},getDocument(options){
   loads.push(options.url);let dead=false;
   return {destroy:async()=>{dead=true;destroyed.push(options.url);},promise:Promise.resolve({numPages:2,getPage:async()=>({
    getViewport:()=>({width:500,height:700}),cleanup:()=>true,
@@ -17,6 +17,8 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
 (async()=>{
  const task=context.preparedBookTask('prepared/book/manifest.json'),doc=await task.promise;
  assert.equal(loads.length,0,'Manifest loading must not download PDF sections');
+ assert.equal(createdWorkers,0,'Manifest loading does not start a PDF worker');
+ assert.equal(doc.getPreview(1),null,'Older manifests still work');
  const pinned=await doc.getPage(1);
  await Promise.all([doc.getPage(2),doc.getPage(2)]);
  assert.equal(loads.length,1,'Pages share the same section download');
@@ -27,6 +29,12 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
  const before=loads.length;await doc.getPage(3);assert.equal(loads.length,before+1,'An evicted section can be reopened');
  await task.destroy();assert.equal(destroyedWorkers,1);assert.equal(doc.snapshot().sections,0);
  await assert.rejects(doc.getPage(1),{name:'AbortError'});
+ context.fetch=async()=>({ok:true,json:async()=>({version:1,pages:16,sections:fixtures,
+   previews:Array.from({length:16},(_,i)=>({url:`preview-${i+1}.webp`,width:500,height:700}))})});
+ const previewTask=context.preparedBookTask('prepared/book/manifest.json'),previewDoc=await previewTask.promise;
+ assert.equal(previewDoc.getPreview(16).url,'https://example.test/app/prepared/book/preview-16.webp');
+ assert.equal(createdWorkers,1,'Preview-only reading starts no additional PDF worker');
+ await previewTask.destroy();
  context.fetch=async()=>({ok:true,json:async()=>({version:1,pages:100,sections:fixtures})});
  await assert.rejects(context.preparedBookTask('bad.json').promise,/Pagine mancanti/);
  console.log('Prepared books: lazy downloads, shared sections, pinned pages, eviction, reopening and close passed');

@@ -16,6 +16,8 @@ if(process.env.TEST_DEBUG){await page.waitForTimeout(3000);console.log('IMPORT',
 await page.locator('#grid .card').first().click();await page.waitForFunction(()=>document.querySelector('.text-layer span'));
 if(process.env.TEST_DEBUG)console.log('READER',await page.evaluate(()=>({classes:$('#reader').className,library:$('#library').className,style:getComputedStyle($('#page-badge')).visibility,rect:$('#page-badge').getBoundingClientRect().toJSON(),toast:$('#toast').textContent,doc:!!R.doc,openingVersion})) );
 await page.locator('#page-badge').click();await page.locator('#pp-number').fill('2');await page.locator('#page-form button').click();await page.waitForFunction(()=>document.querySelector('#page-badge').textContent==='2 di 2');
+// The badge reports the requested destination before its canvas is committed.
+await page.waitForFunction(()=>SLOTS[0].page===2 && !pageTurning);
 const results=await page.evaluate(async()=>{
  await SLOTS[0].view.textReady;
  const slot=SLOTS[0], el=slot.text.firstChild;

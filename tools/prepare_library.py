@@ -6,12 +6,14 @@ Dependencies: pip install -r tools/requirements.txt
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import shutil
 import tempfile
 import pymupdf
+from PIL import Image
 
 
 def write_json(path, value):
@@ -93,6 +95,22 @@ def make_cover(page, destination):
                    alpha=False).save(destination, jpg_quality=82)
 
 
+def make_preview(page, destination):
+    """Small turn-time image; the original PDF supplies settled reading quality."""
+    scale = min(640 / page.rect.width, 960 / page.rect.height)
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB,
+                         alpha=False)
+    image = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+    while True:
+        encoded = io.BytesIO()
+        image.save(encoded, format='WEBP', quality=40, method=3)
+        if encoded.tell() <= 24 * 1024:
+            destination.write_bytes(encoded.getvalue())
+            return {'url': destination.name, 'width': page.rect.width, 'height': page.rect.height}
+        image = image.resize((max(1, int(image.width * .8)), max(1, int(image.height * .8))),
+                             Image.Resampling.LANCZOS)
+
+
 def preserve_page_properties(source, target, first, count):
     # insert_pdf omits page transparency groups, which can change CMYK colours.
     # Graft their referenced objects, not raw xref numbers from the source file.
@@ -146,7 +164,7 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
                     digest.update(block)
             reviewed_bytes = local_path(root, book['navigationUrl']).read_bytes() if book.get('navigationUrl') else b''
             nav_digest = hashlib.sha256(reviewed_bytes).hexdigest()
-            revision = hashlib.sha256(f'{digest.hexdigest()}:format3:{section_pages}:{pymupdf.VersionBind}:{nav_digest}'.encode()).hexdigest()[:16]
+            revision = hashlib.sha256(f'{digest.hexdigest()}:format4-preview640-webp40-24k:{section_pages}:{pymupdf.VersionBind}:{nav_digest}'.encode()).hexdigest()[:16]
             relative = Path('prepared') / book['id'] / revision
             folder = output / relative
             folder.mkdir(parents=True)
@@ -156,6 +174,8 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
                 navigation = (reviewed_navigation(json.loads(reviewed_bytes), len(doc), digest.hexdigest())
                               if reviewed_bytes else contents(doc))
                 make_cover(doc[0], folder / 'cover.jpg')
+                previews = [make_preview(page, folder / f'preview-{n + 1:05d}.webp')
+                            for n, page in enumerate(doc)]
                 sections = []
                 for first in range(0, len(doc), section_pages):
                     count = min(section_pages, len(doc) - first)
@@ -170,7 +190,7 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
                 write_json(folder / 'search.json', [page.get_text(sort=True) for page in doc])
                 write_json(folder / 'manifest.json', {'version': 1, 'pages': len(doc),
                            'sourceSha256': digest.hexdigest(), 'sections': sections,
-                           'navigation': navigation, 'search': 'search.json'})
+                           'navigation': navigation, 'search': 'search.json', 'previews': previews})
                 # Original page order, IDs and page geometry are preserved for notes and ink.
                 entry = {key: value for key, value in book.items()
                          if key not in ('url', 'parts', 'chunkSize', 'prepared', 'navigationUrl')}

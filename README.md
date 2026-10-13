@@ -11,7 +11,9 @@ Il catalogo può usare due formati:
 
 I testi restano selezionabili quando presenti nell'originale. Ordine, geometria delle pagine e identificativi dei libri restano invariati: le annotazioni continuano a usare il numero PDF originale. Gli originali non vengono riscritti. La preparazione conserva anche i gruppi di trasparenza dei PDF, necessari per mantenere i colori CMYK.
 
-La cache del lettore conserva al massimo 6 canvas, con un budget di 12 milioni di pixel, circa 48 MB RGBA. Pagine visibili e in preparazione possono richiedere un superamento temporaneo; il budget non comprende worker, immagini decodificate, rete e DOM. Si preparano solo la schermata successiva e precedente dopo 350 ms di quiete. Pinch, Pencil, inerzia e cambi pagina interrompono i lavori secondari. Il testo viene allegato dopo che il canvas è visibile; la nitidezza aumenta quando il lettore è fermo.
+Durante lo scorrimento dei libri preparati, il lettore usa anteprime WebP generate sul computer, fino a 24 KiB ciascuna. Non deve aprire o decodificare il PDF per ogni gesto. Precarica fino a quattro pagine nella direzione di lettura e una dietro; quando ci si ferma per almeno 500 ms carica testo e alta definizione dall’originale. L’anteprima può apparire meno nitida per un istante. Se manca, si usa il PDF come ripiego. Le anteprime non alterano geometria, indici o coordinate delle annotazioni.
+
+La cache conserva al massimo 6 canvas, con un budget di 12 milioni di pixel, circa 48 MB RGBA. Pagine visibili possono richiedere un superamento temporaneo; il budget non comprende worker, immagini decodificate, rete e DOM. Il lavoro in preparazione ha al massimo due operazioni simultanee; le richieste superate vengono cancellate e solo l’ultima destinazione può aggiornare pagina e stato di caricamento. Non si accumulano animazioni di cambio pagina. Anche i PDF personali beneficiano della coda limitata, ma non hanno anteprime precalcolate dal server.
 
 Le sezioni PDF inattive vengono eliminate fino a conservarne 3. Quelle ancora usate dai canvas o dal testo restano protette: molti salti casuali possono mantenerne fino al numero delle viste in cache. Chiudere un libro elimina tutti i documenti e il worker. La ricerca nei libri preparati usa un indice testuale separato scaricato solo alla prima ricerca, senza aprire tutte le sezioni.
 
@@ -26,7 +28,7 @@ python3 tools/serve.py --directory /tmp/scaffale-site --port 8765
 
 Aprire `http://127.0.0.1:8765`. La cartella di destinazione deve essere nuova ed esterna al repository. `--only included-amaldi-3` prepara un solo libro; `--section-pages 4` riduce ulteriormente le sezioni, con possibile duplicazione aggiuntiva dei font.
 
-La preparazione legge `library/catalog.json`, ricompone sul disco gli originali conservati in `.bin`, genera sezioni, indice testuale e metadati di navigazione e copia l'interfaccia. Il catalogo prodotto usa `prepared: "prepared/<id>/<revisione>/manifest.json"`. Non pubblica anche gli originali: evita di raddoppiare lo spazio. La pipeline rifiuta un output sopra 950 MiB.
+La preparazione legge `library/catalog.json`, ricompone sul disco gli originali conservati in `.bin`, genera sezioni, anteprime leggere, indice testuale e metadati di navigazione e copia l'interfaccia. Il catalogo prodotto usa `prepared: "prepared/<id>/<revisione>/manifest.json"`. Non pubblica anche gli originali: evita di raddoppiare lo spazio. La pipeline rifiuta un output sopra 950 MiB.
 
 Per GitHub Pages:
 
@@ -107,6 +109,7 @@ Con Playwright installato e server locale attivo:
 ```sh
 node tests/reader-regressions.cjs
 node tests/reader-performance.cjs
+node tests/reader-rapid-turns.cjs
 node tests/reader-async-text.cjs
 node tests/library-storage.cjs
 TEST_URL=http://localhost:8766 node tests/prepared-reader.cjs

@@ -151,13 +151,42 @@ const PageStore = (()=>{
   const entries=new Map(),pending=new Map();
   const MAX_ENTRIES=6,MAX_PIXELS=12000000;
   let doc=null,epoch=0,protectedKeys=new Set(),backgroundVersion=0;
-  const stats={hits:0,renders:0,prefetched:0,evictions:0};
+  let running=0;const waiting=[];
+  const stats={hits:0,renders:0,previews:0,prefetched:0,evictions:0};
   const abort=()=>new DOMException('Page preparation cancelled','AbortError');
   const pixels=()=>[...entries.values()].reduce((n,v)=>n+v.canvas.width*v.canvas.height,0);
   function key(n,twoUp){return `${n}:${twoUp?2:1}:${$('#stage').clientWidth}:${Math.min(devicePixelRatio||1,2)}`;}
   function discard(job){
     job.cancelled=true;job.task?.cancel();job.textTask?.cancel();
+    job.controller.abort();
+    const i=waiting.findIndex(w=>w.job===job);
+    if(i>=0)waiting.splice(i,1)[0].reject(abort());
     if(pending.get(job.key)===job) pending.delete(job.key);
+  }
+  function acquire(job){
+    if(running<2){running++;job.running=true;return Promise.resolve();}
+    return new Promise((resolve,reject)=>{
+      const item={job,resolve,reject};if(job.background)waiting.push(item);else waiting.unshift(item);
+    });
+  }
+  function release(job){
+    if(!job.running)return;
+    job.running=false;running--;
+    while(waiting.length){
+      const item=waiting.shift();
+      if(item.job.cancelled){item.reject(abort());continue;}
+      running++;item.job.running=true;item.resolve();break;
+    }
+  }
+  async function ensurePDF(view){
+    if(view.pdfPage)return view.pdfPage;
+    if(!view.pdfReady)view.pdfReady=(async()=>{
+      const page=await view.doc.getPage(view.page);
+      if(view.textDisposed || view.epoch!==epoch || view.doc!==R.doc){page.cleanup();throw abort();}
+      view.pdfPage=page;view.viewport=page.getViewport({scale:view.scale});
+      return page;
+    })().catch(error=>{view.pdfReady=null;throw error;});
+    return view.pdfReady;
   }
   function disposeText(view){
     view.textDisposed=true;cancelAnimationFrame(view.textFrame);clearTimeout(view.textTimer);
@@ -173,8 +202,12 @@ const PageStore = (()=>{
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       while(valid() && readerBusy())await new Promise(resolve=>setTimeout(resolve,80));
       if(!valid())return false;
+      if(!SLOTS.some(slot=>slot.view===view)){view.textState='pending';return false;}
       view.textState='loading';
-      const tc=await view.pdfPage.getTextContent();
+      const pdfPage=await ensurePDF(view);
+      if(!valid())return false;
+      if(readerBusy() || !SLOTS.some(slot=>slot.view===view)){view.textState='pending';return false;}
+      const tc=await pdfPage.getTextContent();
       if(!valid()) return false;
       const layer=document.createElement('div');
       layer.className='text-layer';
@@ -211,20 +244,29 @@ const PageStore = (()=>{
   }
   function sync(){if(doc!==R.doc) clear();}
   function trim(){
-    for(const [k,v] of entries){
+    const focus=[...protectedKeys].map(k=>Number(k.split(':')[0]));
+    const distance=v=>{
+      if(!focus.length)return 0;
+      const delta=(v.page-(turnDirection<0?Math.min(...focus):Math.max(...focus)))*turnDirection;
+      return delta>=0?delta:Math.abs(delta)<=focus.length?Math.abs(delta)+.5:100+Math.abs(delta);
+    };
+    // Keep the next pages, rather than evicting them because they were prefetched first.
+    const candidates=[...entries].sort((a,b)=>distance(b[1])-distance(a[1]));
+    for(const [k,v] of candidates){
       if(entries.size<=MAX_ENTRIES && pixels()<=MAX_PIXELS) break;
       if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
       entries.delete(k);disposeText(v);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
-      if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage.cleanup();
+      if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage?.cleanup();
     }
   }
-  function protect(pages,twoUp){sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));}
-  function stopBackground(){backgroundVersion++;for(const job of pending.values()) if(job.background) discard(job);}
-  function cancelFar(currentPage, range = 4){
+  function protect(pages,twoUp){
+    sync();protectedKeys=new Set(pages.filter(Boolean).map(n=>key(n,twoUp)));
     for(const job of pending.values()){
-      if(Math.abs(job.page - currentPage) > range) discard(job);
+      if(protectedKeys.has(job.key))job.background=false;
+      else if(!job.background || Math.abs(job.page-pages[0])>4)discard(job);
     }
   }
+  function stopBackground(){backgroundVersion++;for(const job of pending.values()) if(job.background && !job.preview) discard(job);}
   function isReady(n,twoUp){
     sync();return entries.has(key(n,twoUp));
   }
@@ -236,29 +278,46 @@ const PageStore = (()=>{
       if(!background) job.background=false;
       return job.promise;
     }
-    const job={key:k,page:n,epoch,doc:R.doc,background,cancelled:false,task:null,textTask:null,canvas:null};
+    const preview=R.doc.getPreview?.(n);
+    const job={key:k,page:n,epoch,doc:R.doc,background,preview,cancelled:false,task:null,textTask:null,canvas:null,controller:new AbortController()};
     const check=()=>{
       if(job.cancelled || job.epoch!==epoch || job.doc!==R.doc) throw abort();
     };
     const stageWidth=$('#stage').clientWidth;
     job.promise=(async()=>{
       try{
-        await Promise.resolve();check();const page=await job.doc.getPage(n);job.pdfPage=page;check();
-        const base=page.getViewport({scale:1});
+        await acquire(job);check();
+        let page=null,bitmap=null;
+        if(preview){
+          try{
+            const response=await fetch(preview.url,{signal:job.controller.signal});
+            if(!response.ok)throw new Error('Anteprima non disponibile');
+            const blob=await response.blob();check();
+            const url=URL.createObjectURL(blob);bitmap=new Image();bitmap.decoding='async';
+            try{bitmap.src=url;await bitmap.decode();check();}finally{URL.revokeObjectURL(url);}
+          }catch(error){check();bitmap=null;}
+        }
+        if(!bitmap){page=await job.doc.getPage(n);job.pdfPage=page;check();}
+        const base=bitmap?preview:page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
-        const vp=page.getViewport({scale});
-        const density=Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
+        const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
+        const density=bitmap?bitmap.naturalWidth/vp.width:Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
-        check();stats.renders++;
-        job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
-        job.task.onContinue=resume=>{try{check();if(job.background && readerBusy())discard(job);else resume();}catch{discard(job);}};
-        await job.task.promise;check();
+        check();
+        if(bitmap){
+          canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.src='';stats.previews++;
+        }else{
+          stats.renders++;
+          job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
+          job.task.onContinue=resume=>{try{check();if(job.background && readerBusy())discard(job);else requestAnimationFrame(()=>{try{check();resume();}catch{discard(job);}});}catch{discard(job);}};
+          await job.task.promise;check();
+        }
         const text=document.createElement('div');text.className='text-layer';
         text.style.width=canvas.style.width;text.style.height=canvas.style.height;text.style.setProperty('--scale-factor',scale);
         const view={key:k,page:n,pdfPage:page,canvas,text,density,width:Math.floor(vp.width),height:Math.floor(vp.height),
-          doc:job.doc,epoch:job.epoch,viewport:vp,textState:'pending',textDisposed:false,textTask:null,textFrame:0,textTimer:0};
+          doc:job.doc,epoch:job.epoch,viewport:page?vp:null,scale,preview:!!bitmap,textState:'pending',textDisposed:false,textTask:null,textFrame:0,textTimer:0};
         view.textReady=new Promise(resolve=>{view.resolveText=resolve;});
         entries.set(k,view);if(job.background) stats.prefetched++;
         trim();return view;
@@ -266,6 +325,7 @@ const PageStore = (()=>{
         if(job.canvas && !job.canvas.isConnected){job.canvas.width=0;job.canvas.height=0;}
         throw error;
       }finally{
+        release(job);
         if(pending.get(k)===job) pending.delete(k);
         if(!entries.has(k) && ![...entries.values()].some(v=>v.page===n) && ![...pending.values()].some(j=>j.page===n))job.pdfPage?.cleanup();
       }
@@ -277,18 +337,20 @@ const PageStore = (()=>{
   }
   let lastPrefetchDir = 1;
   async function prefetch(dir = lastPrefetchDir){
-    if(!R.doc || readerBusy()) return;
+    const previews=!!R.doc?.getPreview?.(1);
+    if(!R.doc || document.hidden || (!previews && readerBusy())) return;
     lastPrefetchDir = dir;
     const version=renderVersion,background=backgroundVersion;
-    const steps = dir >= 0 ? [1, -1] : [-1, 1];
+    const busy=()=>version!==renderVersion || (!previews && (background!==backgroundVersion || readerBusy()));
+    const steps = (previews && !R.spread?[1,-1,2,3,4]:[1,-1]).map(n=>n*(dir<0?-1:1));
     for(const step of steps){
-      if(version!==renderVersion || background!==backgroundVersion || readerBusy()) return;
+      if(busy()) return;
       let from=R.page;
       const s = Math.sign(step);
       for(let i=0; i<Math.abs(step); i++) from=adjacentPage(s,from);
       const pages=computePages(from),twoUp=pages[1]!=null;
       for(const n of pages.filter(Boolean)){
-        if(version!==renderVersion || background!==backgroundVersion || readerBusy()) return;
+        if(busy()) return;
         const k=key(n,twoUp);
         if(entries.has(k)||pending.has(k)) continue;
         try{await get(n,twoUp,true);}catch(e){if(!isCancellation(e)) console.warn(e);}
@@ -301,15 +363,15 @@ const PageStore = (()=>{
     const view=entries.get(k);entries.delete(k);entries.set(k,view);stats.hits++;
     return view;
   }
-  return {get,getSync,clear,protect,trim,stopBackground,cancelFar,isReady,prefetch,update,prepareText,
+  return {get,getSync,clear,protect,trim,stopBackground,isReady,prefetch,update,prepareText,ensurePDF,
     usesPage:n=>[...entries.values()].some(v=>v.page===n)||[...pending.values()].some(j=>j.page===n),
-    snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
+    snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,running,queued:waiting.length,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
 let openingVersion=0,loadingBook=null;
 function releaseBook(){
   if(R.book)DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'));
-  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(pageChangeTimer);clearTimeout(rapidTimer);clearTimeout(dbSaveTimer);
+  openingVersion++;renderVersion++;clearTimeout(rs);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
@@ -387,7 +449,7 @@ function updatePageUI(n){
   $('#nav-next').disabled = (pages[1] || pages[0]) === total;
 }
 
-let renderVersion = 0, dbSaveTimer = null;
+let renderVersion = 0, dbSaveTimer = null, readingIdleUntil = 0, turnDirection = 1;
 function debouncedSave(){
   clearTimeout(dbSaveTimer);
   dbSaveTimer = setTimeout(()=>{
@@ -402,6 +464,8 @@ async function renderSpread(n, preserve = false){
   cancelAnimationFrame(zoomFrame); zoomFrame=0;
   stopSharpen();
   const version = ++renderVersion;
+  readingIdleUntil=performance.now()+500;pageTurning=true;
+  $('#stage').setAttribute('aria-busy','true');
   cancelInk();
   pinch = null;
   const total = R.doc.numPages;
@@ -413,23 +477,24 @@ async function renderSpread(n, preserve = false){
   PageStore.protect(pages,twoUp);
   updatePageUI(n);
 
-  let commits;
-  try{commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));}
-  catch(error){if(version!==renderVersion || isCancellation(error)) return;throw error;}
-
-  if (version !== renderVersion) return;
-  commits.forEach(commit=>commit?.());
-  PageStore.trim();
-  if (preserve && oldWidth && oldHeight){
-    camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;
-    camera.y=$('#stage').clientHeight/2-center.y*($('#spread').offsetHeight/oldHeight)*R.zoom;
-    layoutZoom();
-  }else resetView(false);
-  scheduleSharpen();
-  updatePageUI(n);
-
-  R.book.page = n;
-  debouncedSave();
+  try{
+    const commits=await Promise.all(SLOTS.map((slot,i)=>renderSlot(slot,pages[i]??null,twoUp,version)));
+    if(version!==renderVersion)return;
+    commits.forEach(commit=>commit?.());
+    PageStore.trim();
+    if(preserve && oldWidth && oldHeight){
+      camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;
+      camera.y=$('#stage').clientHeight/2-center.y*($('#spread').offsetHeight/oldHeight)*R.zoom;
+      layoutZoom();
+    }else resetView(false);
+    updatePageUI(n);R.book.page=n;debouncedSave();
+    if(R.doc.getPreview?.(1))PageStore.prefetch(turnDirection);
+  }catch(error){if(version===renderVersion && !isCancellation(error))throw error;}
+  finally{
+    if(version===renderVersion){
+      pageTurning=false;$('#stage').setAttribute('aria-busy','false');scheduleSharpen();
+    }
+  }
 }
 
 async function renderSlot(slot,pageNum,twoUp,version){
@@ -449,7 +514,7 @@ async function renderSlot(slot,pageNum,twoUp,version){
   };
 }
 
-let targetPage = 1, pageTurning = false, pageChangeTimer = null, rapidTimer = null;
+let targetPage = 1, pageTurning = false;
 function adjacentPage(dir, fromPage = targetPage){
   const [left,right]=computePages(fromPage);
   return clamp(!R.spread ? fromPage+dir : dir>0 ? (right||left)+1 : left>2 ? left-2 : 1,1,R.doc.numPages);
@@ -469,8 +534,9 @@ function stepPage(dir){
 /* Attempt a fully synchronous page swap when cached. Returns true if successful. */
 function trySyncSwap(pages, twoUp, dir = 1){
   if(!pages.filter(Boolean).every(p => PageStore.isReady(p, twoUp))) return false;
-  // All pages are in cache — perform synchronous commit without any async work
-  const version = ++renderVersion;
+  ++renderVersion;
+  readingIdleUntil=performance.now()+500;pageTurning=false;
+  $('#stage').setAttribute('aria-busy','false');
   PageStore.protect(pages, twoUp);
   for(let i=0;i<SLOTS.length;i++){
     const slot=SLOTS[i], pageNum=pages[i]??null;
@@ -497,74 +563,19 @@ function trySyncSwap(pages, twoUp, dir = 1){
 }
 
 function triggerPageTurn(dir){
-  hidePops();
-  stopMotion();
-  stopSharpen();
-
-  const destPages = computePages(targetPage);
-  const twoUp = destPages[1] != null;
-  const allReady = destPages.filter(Boolean).every(p => PageStore.isReady(p, twoUp));
-
-  clearTimeout(pageChangeTimer);
-  clearTimeout(rapidTimer);
-
-  const frame = $('#zoom-frame'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start = swipeOffset;
-  swipeOffset = 0;
-
-  // Fast path: synchronous cache swap — instant, zero lag
-  if(allReady){
-    pageTurning = false;
-    cancelInk();
-    if(trySyncSwap(destPages, twoUp, dir)){
-      if (!reduced && (start !== 0 || dir !== 0)) {
-        frame.style.transition = 'none';
-        frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
-        requestAnimationFrame(() => {
-          frame.style.transition = 'transform 0.12s cubic-bezier(.16, 1, .3, 1)';
-          frame.style.transform = 'translate3d(0,0,0)';
-          setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
-        });
-      } else {
-        frame.style.transform = '';
-      }
-      scheduleSharpen();
-      return;
-    }
+  hidePops();stopMotion();stopSharpen();cancelInk();
+  turnDirection=dir || turnDirection;
+  swipeAnimation?.cancel();swipeOffset=0;
+  $('#zoom-frame').style.transform='';
+  const pages=computePages(targetPage),twoUp=pages[1]!=null;
+  if(trySyncSwap(pages,twoUp,dir)){
+    if(R.doc.getPreview?.(1))PageStore.prefetch(turnDirection);
+    scheduleSharpen();return;
   }
-
-  // Not in cache: start slide transition and render immediately (0ms delay!)
-  if (!reduced) {
-    frame.style.transition = 'none';
-    frame.style.transform = `translate3d(${start || (dir > 0 ? 18 : -18)}px,0,0)`;
-    requestAnimationFrame(() => {
-      frame.style.transition = 'transform 0.12s cubic-bezier(.16, 1, .3, 1)';
-      frame.style.transform = 'translate3d(0,0,0)';
-      setTimeout(() => { frame.style.transition = ''; frame.style.transform = ''; }, 130);
-    });
-  } else {
-    frame.style.transform = '';
-  }
-
-  pageTurning = true;
-  PageStore.cancelFar(targetPage, 4);
-
-  const dest = targetPage;
-  $('#stage').setAttribute('aria-busy','true');
-  (async () => {
-    try {
-      await renderSpread(dest);
-    } catch(error) {
-      if(!isCancellation(error)){
-        console.error(error);
-        toast('Impossibile aprire la pagina');
-      }
-    } finally {
-      $('#stage').setAttribute('aria-busy','false');
-      pageTurning = false;
-      scheduleSharpen();
-    }
-  })();
+  // New requests supersede old work; never queue a page-turn animation.
+  renderSpread(targetPage).catch(error=>{
+    if(!isCancellation(error)){console.error(error);toast('Impossibile aprire la pagina');}
+  });
 }
 
 function findSlot(page){ return SLOTS.find(s => s.page === page); }
@@ -1322,7 +1333,7 @@ let idleHandle=null,wheelBusyUntil=0;
 function readerBusy(){
   return !R.doc || !$('#reader').classList.contains('is-active') || document.hidden ||
     !!(pinch || pan || live || erasing || motionFrame || zoomFrame || pageTurning) ||
-    performance.now()<wheelBusyUntil || swipeAnimation?.playState==='running';
+    performance.now()<Math.max(wheelBusyUntil,readingIdleUntil) || swipeAnimation?.playState==='running';
 }
 function stopSharpen(){
   PageStore.stopBackground();
@@ -1397,13 +1408,15 @@ async function sharpenPages(){
   const version = renderVersion, zoom = R.zoom;
   for (const slot of SLOTS){
     if (!slot.page) continue;
-    const page = await R.doc.getPage(slot.page);
+    const view=slot.view;
+    if(!view)continue;
+    const page = await PageStore.ensurePDF(view);
     if(job!==qualityVersion || version!==renderVersion || readerBusy()) return;
     const scale = parseFloat(slot.wrap.style.width) / page.getViewport({scale:1}).width;
     const vp = page.getViewport({scale});
     // Bound backing storage for Safari on large documents.
     const density = Math.min((devicePixelRatio || 1) * zoom, 2.2, Math.sqrt(3500000/(vp.width*vp.height)));
-    if(slot.density>=density*.95) continue;
+    if(!view.preview && slot.density>=density*.95) continue;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(vp.width*density); canvas.height = Math.ceil(vp.height*density);
     try{
@@ -1414,7 +1427,7 @@ async function sharpenPages(){
     if(job!==qualityVersion) return;
     qualityTask=null;
     if (version !== renderVersion || zoom !== R.zoom || readerBusy()) return;
-    canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;
+    canvas.className='canvas';canvas.style.cssText=slot.canvas.style.cssText;view.preview=false;
     const oldCanvas=slot.canvas;oldCanvas.replaceWith(canvas);oldCanvas.width=0;oldCanvas.height=0;slot.canvas=canvas;slot.density=density;PageStore.update(slot.view,canvas,density);
     }finally{if(!canvas.isConnected){canvas.width=0;canvas.height=0;}}
   }

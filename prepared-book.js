@@ -21,7 +21,8 @@ function preparedBookTask(url){
     }
     if(next!==manifest.pages+1)throw new Error('Pagine mancanti');
     if(stopped)throw abort();
-    worker=new pdfjsLib.PDFWorker();
+    if(manifest.previews && (manifest.previews.length!==manifest.pages || manifest.previews.some(p=>
+      !p || typeof p.url!=='string' || !Number.isFinite(p.width) || p.width<=0 || !Number.isFinite(p.height) || p.height<=0)))throw new Error('Anteprime non valide');
     function trim(){
       clearTimeout(timer);
       timer=setTimeout(()=>{
@@ -37,6 +38,7 @@ function preparedBookTask(url){
       let r=records.get(index);
       if(r){records.delete(index);records.set(index,r);return r.promise;}
       const s=manifest.sections[index];
+      worker ||= new pdfjsLib.PDFWorker();
       r={retained:new Set(),active:0,loading:true,pages:new Map()};
       r.task=pdfjsLib.getDocument({url:new URL(s.url,base).href,worker,disableAutoFetch:true,disableStream:true,rangeChunkSize:131072,isEvalSupported:false});
       records.set(index,r);
@@ -53,6 +55,10 @@ function preparedBookTask(url){
       numPages:manifest.pages, sourceSha256:manifest.sourceSha256, navigation:manifest.navigation || {},
       getPageLabels:async()=>manifest.navigation?.labels || null,
       getOutline:async()=>null,
+      getPreview(n){
+        const p=manifest.previews?.[n-1];
+        return p?{...p,url:new URL(p.url,base).href}:null;
+      },
       async getSearchText(){
         if(!manifest.search)return null;
         if(!searchPromise)searchPromise=fetch(new URL(manifest.search,base),{signal:controller.signal}).then(async r=>{

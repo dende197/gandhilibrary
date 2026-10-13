@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import pymupdf
+from PIL import Image
 
 spec = importlib.util.spec_from_file_location('prepare', Path(__file__).resolve().parents[1] / 'tools/prepare_library.py')
 builder = importlib.util.module_from_spec(spec)
@@ -43,6 +44,15 @@ class PreparationTest(unittest.TestCase):
             self.assertEqual([s['count'] for s in manifest['sections']], [8, 8, 3])
             self.assertEqual(manifest['navigation']['labels'][3], '1')
             self.assertEqual(manifest['navigation']['chapters'][0]['page'], 4)
+            self.assertEqual(len(manifest['previews']),19)
+            for preview in manifest['previews']:
+                self.assertEqual((preview['width'],preview['height']),(500,700))
+                image_path=manifest_path.parent/preview['url']
+                self.assertLessEqual(image_path.stat().st_size,24*1024)
+                with Image.open(image_path) as image:
+                    self.assertEqual(image.format,'WEBP')
+                    self.assertLessEqual(image.width,640)
+                    self.assertAlmostEqual(image.width/image.height,500/700,places=2)
             with pymupdf.open(source) as src:
                 for section in manifest['sections']:
                     with pymupdf.open(manifest_path.parent / section['url']) as pdf:

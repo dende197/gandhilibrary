@@ -104,6 +104,20 @@ function fixture(){
   await page.evaluate(async()=>{const id=R.book.id;await openBook(id);stopSharpen();});
   const reopened=await page.evaluate(()=>({pages:SLOTS.map(s=>s.page),cache:PageStore.snapshot()}));
   assert.ok(reopened.cache.keys.every(k=>k.includes(':1:820:')));
+  const burst=await page.evaluate(async()=>{
+   stopSharpen();PageStore.clear();const original=R.doc.getPage.bind(R.doc);
+   let active=0,peak=0,calls=0;
+   R.doc.getPage=async n=>{active++;peak=Math.max(peak,active);calls++;try{await new Promise(r=>setTimeout(r,100));return await original(n);}finally{active--;}};
+   try{
+    const tasks=[];for(let n=1;n<=10;n++){tasks.push(renderSpread(n));await new Promise(r=>setTimeout(r,5));}
+    await Promise.all(tasks);stopSharpen();return {peak,calls,page:SLOTS[0].page,target:targetPage,busy:pageTurning,cache:PageStore.snapshot()};
+   }finally{R.doc.getPage=original;}
+  });
+  assert.ok(burst.peak<=2,'At most two PDF pages may be prepared at once');
+  assert.ok(burst.calls<=3,'Superseded pages must not keep a render backlog');
+  assert.equal(burst.page,10);assert.equal(burst.target,10);assert.equal(burst.busy,false);
+  assert.equal(burst.cache.pending,0);assert.equal(burst.cache.running,0);assert.equal(burst.cache.queued,0);
+  console.log('Rapid local PDF turns',burst);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({reuse,inertia,interruption,bounded,spread,resize,reopened}));
  }finally{await browser.close();}
