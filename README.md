@@ -134,3 +134,9 @@ La copertina fornita separatamente è la miniatura e la prima pagina del PDF int
 La copertina fornita apre il volume **Dal Barocco al Postimpressionismo**, quinta edizione. Il PDF integrato ha **334 pagine**, con numeri preliminari V–X, pagine stampate 1–326 e crediti. L’indice verificato comprende due unità, otto capitoli (22–29), 145 collegamenti a paragrafi, artisti, sintesi e itinerari, oltre alle appendici. Esempi: `10` per Caravaggio, `116` per Canova, `282` per Van Gogh. La verifica è descritta in [docs/itinerario-arte-4.md](docs/itinerario-arte-4.md).
 
 L’originale con copertina supera 100 MB ed è conservato su GitHub in blocchi binari da 4 MiB, ricomposti durante la preparazione. La pubblicazione elimina oggetti duplicati e comprime la struttura interna dei PDF senza ricampionare o ricomprimere le immagini. I volumi testuali usano sezioni da 16 pagine per ridurre la ripetizione delle risorse; le anteprime di scorrimento restano identiche e il PDF usa richieste HTTP parziali.
+
+## Identità visiva Scaffale
+
+Interfaccia in verde petrolio, avorio e champagne, con font di sistema Apple (`-apple-system`, San Francisco su iOS/macOS) e fallback di sistema sulle altre piattaforme. Non distribuisce font proprietari. Copertine e griglia conservano posizione e dimensioni; il vetro usa CSS, riflessi statici e sfocature limitate ai comandi. Nessun filtro viene applicato al PDF o alle sue animazioni. La barra superiore del lettore usa un riflesso statico per evitare una sfocatura a tutta larghezza durante gli swipe.
+
+Sono previsti temi chiaro/scuro, movimento ridotto, trasparenza ridotta e contrasto aumentato. Le icone installabili e il marchio riprendono i tre dorsi della libreria. Lo stile è ispirato ai materiali Apple, senza usare API native Liquid Glass o marchi Apple.
