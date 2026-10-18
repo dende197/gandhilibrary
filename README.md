@@ -7,7 +7,7 @@ Lettore PDF per iPad, iPhone e Mac. Note, evidenziazioni, disegni e posizione re
 Il catalogo può usare due formati:
 
 - PDF originali / parti binarie: il lettore richiede intervalli tramite PDF.js.
-- **Libri preparati**: ogni volume è diviso in sezioni PDF indipendenti da 8 pagine. Il browser apre le sezioni necessarie e libera quelle non più usate. Un unico worker serve il libro. Non occorre un server applicativo sempre acceso.
+- **Libri preparati**: ogni volume è diviso in sezioni PDF indipendenti da 8 pagine (16 per i volumi testuali indicati dal campo `sectionPages` nel catalogo). Il browser apre le sezioni necessarie e libera quelle non più usate. Un unico worker serve il libro. Non occorre un server applicativo sempre acceso.
 
 I testi restano selezionabili quando presenti nell'originale. Ordine, geometria delle pagine e identificativi dei libri restano invariati: le annotazioni continuano a usare il numero PDF originale. Gli originali non vengono riscritti. La preparazione conserva anche i gruppi di trasparenza dei PDF, necessari per mantenere i colori CMYK.
 
@@ -38,7 +38,7 @@ Per GitHub Pages:
 
 Il workflow è manuale. Esegue i test di preparazione e dei moduli, genera il sito e pubblica solo l'output. Non viene avviato semplicemente modificando i file locali. Lasciando Pages in modalità "Deploy from a branch" si ottengono le correzioni del lettore, ma il catalogo continua a usare gli originali.
 
-[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale comprende 11 libri; il peso esatto è riportato in `build-report.json`: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
+[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale comprende 12 libri; il peso esatto è riportato in `build-report.json`: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
 
 ## Indice e numeri del libro
 
@@ -128,3 +128,9 @@ Dati e limiti del confronto sono descritti in [docs/performance.md](docs/perform
 ## Il nuovo Amaldi, volume 2
 
 La copertina fornita separatamente è la miniatura e la prima pagina del PDF integrato. Seguono tutte le 494 pagine originali, senza ricampionamento: 495 pagine complessive, 10 capitoli (12–21), 134 collegamenti e indice analitico. Il selettore riconosce IV–XI, 2–470 e gli inserti P1–P16. La [verifica del volume](docs/amaldi-2.md) documenta le corrispondenze. Il volume è una scansione: il riconoscimento locale ha costruito indice e mappa delle pagine, non un nuovo livello di testo selezionabile.
+
+## Itinerario nell’arte, versione arancione, volume 4
+
+La copertina fornita apre il volume **Dal Barocco al Postimpressionismo**, quinta edizione. Il PDF integrato ha **334 pagine**, con numeri preliminari V–X, pagine stampate 1–326 e crediti. L’indice verificato comprende due unità, otto capitoli (22–29), 145 collegamenti a paragrafi, artisti, sintesi e itinerari, oltre alle appendici. Esempi: `10` per Caravaggio, `116` per Canova, `282` per Van Gogh. La verifica è descritta in [docs/itinerario-arte-4.md](docs/itinerario-arte-4.md).
+
+L’originale con copertina supera 100 MB ed è conservato su GitHub in blocchi binari da 4 MiB, ricomposti durante la preparazione. La pubblicazione elimina oggetti duplicati e comprime la struttura interna dei PDF senza ricampionare o ricomprimere le immagini. I volumi testuali usano sezioni da 16 pagine per ridurre la ripetizione delle risorse; le anteprime di scorrimento restano identiche e il PDF usa richieste HTTP parziali.

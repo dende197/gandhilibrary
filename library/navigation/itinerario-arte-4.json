@@ -1,0 +1,1479 @@
+{
+  "version": 1,
+  "verified": true,
+  "revision": "itinerario-arte-4-2026-10-v1",
+  "sourceSha256": "1d2f03089d12b9cb5d880b1854ff21cb3b3a8ff70406f3745c3ffc0e92cc1661",
+  "pages": 334,
+  "labels": [
+    "Copertina",
+    "V",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "X",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39",
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51",
+    "52",
+    "53",
+    "54",
+    "55",
+    "56",
+    "57",
+    "58",
+    "59",
+    "60",
+    "61",
+    "62",
+    "63",
+    "64",
+    "65",
+    "66",
+    "67",
+    "68",
+    "69",
+    "70",
+    "71",
+    "72",
+    "73",
+    "74",
+    "75",
+    "76",
+    "77",
+    "78",
+    "79",
+    "80",
+    "81",
+    "82",
+    "83",
+    "84",
+    "85",
+    "86",
+    "87",
+    "88",
+    "89",
+    "90",
+    "91",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99",
+    "100",
+    "101",
+    "102",
+    "103",
+    "104",
+    "105",
+    "106",
+    "107",
+    "108",
+    "109",
+    "110",
+    "111",
+    "112",
+    "113",
+    "114",
+    "115",
+    "116",
+    "117",
+    "118",
+    "119",
+    "120",
+    "121",
+    "122",
+    "123",
+    "124",
+    "125",
+    "126",
+    "127",
+    "128",
+    "129",
+    "130",
+    "131",
+    "132",
+    "133",
+    "134",
+    "135",
+    "136",
+    "137",
+    "138",
+    "139",
+    "140",
+    "141",
+    "142",
+    "143",
+    "144",
+    "145",
+    "146",
+    "147",
+    "148",
+    "149",
+    "150",
+    "151",
+    "152",
+    "153",
+    "154",
+    "155",
+    "156",
+    "157",
+    "158",
+    "159",
+    "160",
+    "161",
+    "162",
+    "163",
+    "164",
+    "165",
+    "166",
+    "167",
+    "168",
+    "169",
+    "170",
+    "171",
+    "172",
+    "173",
+    "174",
+    "175",
+    "176",
+    "177",
+    "178",
+    "179",
+    "180",
+    "181",
+    "182",
+    "183",
+    "184",
+    "185",
+    "186",
+    "187",
+    "188",
+    "189",
+    "190",
+    "191",
+    "192",
+    "193",
+    "194",
+    "195",
+    "196",
+    "197",
+    "198",
+    "199",
+    "200",
+    "201",
+    "202",
+    "203",
+    "204",
+    "205",
+    "206",
+    "207",
+    "208",
+    "209",
+    "210",
+    "211",
+    "212",
+    "213",
+    "214",
+    "215",
+    "216",
+    "217",
+    "218",
+    "219",
+    "220",
+    "221",
+    "222",
+    "223",
+    "224",
+    "225",
+    "226",
+    "227",
+    "228",
+    "229",
+    "230",
+    "231",
+    "232",
+    "233",
+    "234",
+    "235",
+    "236",
+    "237",
+    "238",
+    "239",
+    "240",
+    "241",
+    "242",
+    "243",
+    "244",
+    "245",
+    "246",
+    "247",
+    "248",
+    "249",
+    "250",
+    "251",
+    "252",
+    "253",
+    "254",
+    "255",
+    "256",
+    "257",
+    "258",
+    "259",
+    "260",
+    "261",
+    "262",
+    "263",
+    "264",
+    "265",
+    "266",
+    "267",
+    "268",
+    "269",
+    "270",
+    "271",
+    "272",
+    "273",
+    "274",
+    "275",
+    "276",
+    "277",
+    "278",
+    "279",
+    "280",
+    "281",
+    "282",
+    "283",
+    "284",
+    "285",
+    "286",
+    "287",
+    "288",
+    "289",
+    "290",
+    "291",
+    "292",
+    "293",
+    "294",
+    "295",
+    "296",
+    "297",
+    "298",
+    "299",
+    "300",
+    "301",
+    "302",
+    "303",
+    "304",
+    "305",
+    "306",
+    "307",
+    "308",
+    "309",
+    "310",
+    "311",
+    "312",
+    "313",
+    "314",
+    "315",
+    "316",
+    "317",
+    "318",
+    "319",
+    "320",
+    "321",
+    "322",
+    "323",
+    "324",
+    "325",
+    "326",
+    "Crediti"
+  ],
+  "chapters": [
+    {
+      "title": "Unità IX · Seicento",
+      "label": "1",
+      "page": 8,
+      "endPage": 105,
+      "kind": "section",
+      "children": [
+        {
+          "title": "22. Barocco. Tra realismo e teatralità",
+          "label": "2",
+          "page": 9,
+          "endPage": 50,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "Il Seicento, un secolo preparatorio",
+              "label": "2",
+              "page": 9,
+              "endPage": 10,
+              "kind": "topic"
+            },
+            {
+              "title": "22.1 Caratteri del Barocco",
+              "label": "4",
+              "page": 11,
+              "endPage": 12,
+              "kind": "topic"
+            },
+            {
+              "title": "22.2 L’Accademia degli Incamminati a Bologna",
+              "label": "6",
+              "page": 13,
+              "endPage": 13,
+              "kind": "topic"
+            },
+            {
+              "title": "Annibale Carracci",
+              "label": "7",
+              "page": 14,
+              "endPage": 16,
+              "kind": "topic"
+            },
+            {
+              "title": "22.3 Caravaggio",
+              "label": "10",
+              "page": 17,
+              "endPage": 26,
+              "kind": "topic"
+            },
+            {
+              "title": "22.4 Artemisia Gentileschi",
+              "label": "20",
+              "page": 27,
+              "endPage": 28,
+              "kind": "topic"
+            },
+            {
+              "title": "22.5 Gian Lorenzo Bernini",
+              "label": "22",
+              "page": 29,
+              "endPage": 34,
+              "kind": "topic"
+            },
+            {
+              "title": "Luoghi e silenzi: Colonnato di piazza San Pietro",
+              "label": "28",
+              "page": 35,
+              "endPage": 38,
+              "kind": "topic"
+            },
+            {
+              "title": "22.6 Francesco Borromini",
+              "label": "32",
+              "page": 39,
+              "endPage": 45,
+              "kind": "topic"
+            },
+            {
+              "title": "Connessioni: Le feste barocche",
+              "label": "39",
+              "page": 46,
+              "endPage": 46,
+              "kind": "topic"
+            },
+            {
+              "title": "22.7 Pietro da Cortona",
+              "label": "40",
+              "page": 47,
+              "endPage": 49,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "43",
+              "page": 50,
+              "endPage": 50,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "23. Tardo Barocco. Monumentalità e fantasia",
+          "label": "44",
+          "page": 51,
+          "endPage": 74,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "Navi, merci, schiavi",
+              "label": "44",
+              "page": 51,
+              "endPage": 52,
+              "kind": "topic"
+            },
+            {
+              "title": "23.1 Guido Reni",
+              "label": "46",
+              "page": 53,
+              "endPage": 56,
+              "kind": "topic"
+            },
+            {
+              "title": "23.2 Il Guercino",
+              "label": "50",
+              "page": 57,
+              "endPage": 58,
+              "kind": "topic"
+            },
+            {
+              "title": "23.3 Torino e il suo sviluppo urbano",
+              "label": "52",
+              "page": 59,
+              "endPage": 59,
+              "kind": "topic"
+            },
+            {
+              "title": "23.4 Guarino Guarini",
+              "label": "53",
+              "page": 60,
+              "endPage": 63,
+              "kind": "topic"
+            },
+            {
+              "title": "23.5 Baldassare Longhena",
+              "label": "57",
+              "page": 64,
+              "endPage": 65,
+              "kind": "topic"
+            },
+            {
+              "title": "23.6 Uno sguardo alla pittura al di là delle Alpi",
+              "label": "59",
+              "page": 66,
+              "endPage": 66,
+              "kind": "topic"
+            },
+            {
+              "title": "Fiandre: Pieter Paul Rubens",
+              "label": "59",
+              "page": 66,
+              "endPage": 67,
+              "kind": "topic"
+            },
+            {
+              "title": "Fiandre: Antoon van Dyck",
+              "label": "61",
+              "page": 68,
+              "endPage": 68,
+              "kind": "topic"
+            },
+            {
+              "title": "Olanda: Rembrandt",
+              "label": "62",
+              "page": 69,
+              "endPage": 70,
+              "kind": "topic"
+            },
+            {
+              "title": "Olanda: Jan Vermeer",
+              "label": "64",
+              "page": 71,
+              "endPage": 71,
+              "kind": "topic"
+            },
+            {
+              "title": "Francia: Nicolas Poussin",
+              "label": "64",
+              "page": 71,
+              "endPage": 71,
+              "kind": "topic"
+            },
+            {
+              "title": "Spagna: Diego Velázquez",
+              "label": "65",
+              "page": 72,
+              "endPage": 73,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "67",
+              "page": 74,
+              "endPage": 74,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "24. Rococò e classicismo. Verso il secolo dei Lumi",
+          "label": "68",
+          "page": 75,
+          "endPage": 98,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "Lo Stato moderno",
+              "label": "68",
+              "page": 75,
+              "endPage": 76,
+              "kind": "topic"
+            },
+            {
+              "title": "24.1 Verso il Settecento",
+              "label": "70",
+              "page": 77,
+              "endPage": 77,
+              "kind": "topic"
+            },
+            {
+              "title": "24.2 Filippo Juvarra",
+              "label": "71",
+              "page": 78,
+              "endPage": 80,
+              "kind": "topic"
+            },
+            {
+              "title": "24.3 Luigi Vanvitelli",
+              "label": "74",
+              "page": 81,
+              "endPage": 83,
+              "kind": "topic"
+            },
+            {
+              "title": "24.4 Giambattista Tiepolo",
+              "label": "77",
+              "page": 84,
+              "endPage": 87,
+              "kind": "topic"
+            },
+            {
+              "title": "24.5 Il vedutismo tra arte e tecnica",
+              "label": "81",
+              "page": 88,
+              "endPage": 88,
+              "kind": "topic"
+            },
+            {
+              "title": "Antonio Canaletto",
+              "label": "82",
+              "page": 89,
+              "endPage": 90,
+              "kind": "topic"
+            },
+            {
+              "title": "Francesco Guardi",
+              "label": "84",
+              "page": 91,
+              "endPage": 92,
+              "kind": "topic"
+            },
+            {
+              "title": "Bernardo Bellotto",
+              "label": "86",
+              "page": 93,
+              "endPage": 94,
+              "kind": "topic"
+            },
+            {
+              "title": "24.6 Uno sguardo alla pittura al di là delle Alpi",
+              "label": "88",
+              "page": 95,
+              "endPage": 95,
+              "kind": "topic"
+            },
+            {
+              "title": "Francia: Jean-Antoine Watteau",
+              "label": "88",
+              "page": 95,
+              "endPage": 95,
+              "kind": "topic"
+            },
+            {
+              "title": "Francia: Jean-Baptiste-Siméon Chardin",
+              "label": "88",
+              "page": 95,
+              "endPage": 95,
+              "kind": "topic"
+            },
+            {
+              "title": "Francia: Jean-Honoré Fragonard",
+              "label": "89",
+              "page": 96,
+              "endPage": 96,
+              "kind": "topic"
+            },
+            {
+              "title": "Inghilterra: William Hogarth",
+              "label": "90",
+              "page": 97,
+              "endPage": 97,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "91",
+              "page": 98,
+              "endPage": 98,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "Itinerario nella città: Il Barocco nell’Italia meridionale",
+          "label": "92",
+          "page": 99,
+          "endPage": 100,
+          "kind": "topic"
+        },
+        {
+          "title": "Itinerario nella città: Palermo, una capitale barocca",
+          "label": "94",
+          "page": 101,
+          "endPage": 101,
+          "kind": "topic"
+        },
+        {
+          "title": "Itinerario nel patrimonio artistico: Museo e Real Bosco di Capodimonte",
+          "label": "95",
+          "page": 102,
+          "endPage": 103,
+          "kind": "topic"
+        },
+        {
+          "title": "Itinerari tematici: Illusione e spettacolo",
+          "label": "97",
+          "page": 104,
+          "endPage": 104,
+          "kind": "topic"
+        },
+        {
+          "title": "English for Art: Baroque Paintings",
+          "label": "98",
+          "page": 105,
+          "endPage": 105,
+          "kind": "topic"
+        }
+      ]
+    },
+    {
+      "title": "Unità X · Dai Lumi all’Ottocento",
+      "label": "99",
+      "page": 106,
+      "endPage": 319,
+      "kind": "section",
+      "children": [
+        {
+          "title": "25. Illuminismo e Neoclassicismo. I Lumi vestono all’antica",
+          "label": "100",
+          "page": 107,
+          "endPage": 162,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "La grande trasformazione",
+              "label": "100",
+              "page": 107,
+              "endPage": 108,
+              "kind": "topic"
+            },
+            {
+              "title": "25.1 Illuminismo",
+              "label": "102",
+              "page": 109,
+              "endPage": 109,
+              "kind": "topic"
+            },
+            {
+              "title": "Due architetti dell’Illuminismo: Boullée e Ledoux",
+              "label": "103",
+              "page": 110,
+              "endPage": 110,
+              "kind": "topic"
+            },
+            {
+              "title": "Étienne-Louis Boullée",
+              "label": "103",
+              "page": 110,
+              "endPage": 113,
+              "kind": "topic"
+            },
+            {
+              "title": "Claude-Nicolas Ledoux",
+              "label": "107",
+              "page": 114,
+              "endPage": 114,
+              "kind": "topic"
+            },
+            {
+              "title": "Giovan Battista Piranesi",
+              "label": "108",
+              "page": 115,
+              "endPage": 117,
+              "kind": "topic"
+            },
+            {
+              "title": "25.2 Neoclassicismo",
+              "label": "111",
+              "page": 118,
+              "endPage": 118,
+              "kind": "topic"
+            },
+            {
+              "title": "Johann Joachim Winckelmann",
+              "label": "112",
+              "page": 119,
+              "endPage": 121,
+              "kind": "topic"
+            },
+            {
+              "title": "Il Grand Tour",
+              "label": "115",
+              "page": 122,
+              "endPage": 122,
+              "kind": "topic"
+            },
+            {
+              "title": "Antonio Canova",
+              "label": "116",
+              "page": 123,
+              "endPage": 132,
+              "kind": "topic"
+            },
+            {
+              "title": "Jacques-Louis David",
+              "label": "126",
+              "page": 133,
+              "endPage": 142,
+              "kind": "topic"
+            },
+            {
+              "title": "Jean-Auguste-Dominique Ingres",
+              "label": "136",
+              "page": 143,
+              "endPage": 148,
+              "kind": "topic"
+            },
+            {
+              "title": "Francisco Goya",
+              "label": "142",
+              "page": 149,
+              "endPage": 152,
+              "kind": "topic"
+            },
+            {
+              "title": "Architetture neoclassiche",
+              "label": "146",
+              "page": 153,
+              "endPage": 153,
+              "kind": "topic"
+            },
+            {
+              "title": "Robert Adam",
+              "label": "147",
+              "page": 154,
+              "endPage": 155,
+              "kind": "topic"
+            },
+            {
+              "title": "Leo von Klenze",
+              "label": "149",
+              "page": 156,
+              "endPage": 156,
+              "kind": "topic"
+            },
+            {
+              "title": "Giuseppe Piermarini",
+              "label": "150",
+              "page": 157,
+              "endPage": 157,
+              "kind": "topic"
+            },
+            {
+              "title": "Giacomo Quarenghi",
+              "label": "151",
+              "page": 158,
+              "endPage": 158,
+              "kind": "topic"
+            },
+            {
+              "title": "Napoleone, Canova, Quatremère de Quincy, Carlo Fea, due papi",
+              "label": "152",
+              "page": 159,
+              "endPage": 161,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "155",
+              "page": 162,
+              "endPage": 162,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "26. Romanticismo. L’Europa della Restaurazione",
+          "label": "156",
+          "page": 163,
+          "endPage": 198,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "La restaurazione impossibile",
+              "label": "156",
+              "page": 163,
+              "endPage": 164,
+              "kind": "topic"
+            },
+            {
+              "title": "26.1 Romanticismo",
+              "label": "158",
+              "page": 165,
+              "endPage": 166,
+              "kind": "topic"
+            },
+            {
+              "title": "Connessioni: Il sublime in filosofia e letteratura",
+              "label": "160",
+              "page": 167,
+              "endPage": 168,
+              "kind": "topic"
+            },
+            {
+              "title": "Johann Heinrich Füssli",
+              "label": "162",
+              "page": 169,
+              "endPage": 169,
+              "kind": "topic"
+            },
+            {
+              "title": "Caspar David Friedrich",
+              "label": "163",
+              "page": 170,
+              "endPage": 170,
+              "kind": "topic"
+            },
+            {
+              "title": "John Constable",
+              "label": "164",
+              "page": 171,
+              "endPage": 172,
+              "kind": "topic"
+            },
+            {
+              "title": "William Turner",
+              "label": "166",
+              "page": 173,
+              "endPage": 175,
+              "kind": "topic"
+            },
+            {
+              "title": "Théodore Géricault",
+              "label": "169",
+              "page": 176,
+              "endPage": 179,
+              "kind": "topic"
+            },
+            {
+              "title": "Eugène Delacroix",
+              "label": "173",
+              "page": 180,
+              "endPage": 186,
+              "kind": "topic"
+            },
+            {
+              "title": "Francesco Hayez",
+              "label": "180",
+              "page": 187,
+              "endPage": 190,
+              "kind": "topic"
+            },
+            {
+              "title": "26.2 Camille Corot e la Scuola di Barbizon",
+              "label": "184",
+              "page": 191,
+              "endPage": 191,
+              "kind": "topic"
+            },
+            {
+              "title": "Camille Corot",
+              "label": "184",
+              "page": 191,
+              "endPage": 191,
+              "kind": "topic"
+            },
+            {
+              "title": "La Scuola di Barbizon",
+              "label": "185",
+              "page": 192,
+              "endPage": 193,
+              "kind": "topic"
+            },
+            {
+              "title": "26.3 Storicismo ed Eclettismo nell’architettura europea",
+              "label": "187",
+              "page": 194,
+              "endPage": 194,
+              "kind": "topic"
+            },
+            {
+              "title": "John Nash",
+              "label": "188",
+              "page": 195,
+              "endPage": 195,
+              "kind": "topic"
+            },
+            {
+              "title": "Auguste Ricard de Montferrand",
+              "label": "188",
+              "page": 195,
+              "endPage": 195,
+              "kind": "topic"
+            },
+            {
+              "title": "Gottfried Semper",
+              "label": "189",
+              "page": 196,
+              "endPage": 196,
+              "kind": "topic"
+            },
+            {
+              "title": "Giuseppe Jappelli",
+              "label": "190",
+              "page": 197,
+              "endPage": 197,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "191",
+              "page": 198,
+              "endPage": 198,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "27. Realismo. Alla rincorsa del quotidiano",
+          "label": "192",
+          "page": 199,
+          "endPage": 234,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "Il passo dei più deboli",
+              "label": "192",
+              "page": 199,
+              "endPage": 200,
+              "kind": "topic"
+            },
+            {
+              "title": "27.1 Gustave Courbet e il Realismo",
+              "label": "194",
+              "page": 201,
+              "endPage": 206,
+              "kind": "topic"
+            },
+            {
+              "title": "Nel solco del Realismo",
+              "label": "200",
+              "page": 207,
+              "endPage": 207,
+              "kind": "topic"
+            },
+            {
+              "title": "Honoré Daumier",
+              "label": "200",
+              "page": 207,
+              "endPage": 208,
+              "kind": "topic"
+            },
+            {
+              "title": "Jean-François Millet",
+              "label": "202",
+              "page": 209,
+              "endPage": 209,
+              "kind": "topic"
+            },
+            {
+              "title": "Connessioni: Realismo e Naturalismo in letteratura",
+              "label": "203",
+              "page": 210,
+              "endPage": 210,
+              "kind": "topic"
+            },
+            {
+              "title": "27.2 Preraffaelliti",
+              "label": "204",
+              "page": 211,
+              "endPage": 212,
+              "kind": "topic"
+            },
+            {
+              "title": "27.3 Il fenomeno dei Macchiaioli",
+              "label": "206",
+              "page": 213,
+              "endPage": 214,
+              "kind": "topic"
+            },
+            {
+              "title": "Giovanni Fattori",
+              "label": "208",
+              "page": 215,
+              "endPage": 217,
+              "kind": "topic"
+            },
+            {
+              "title": "Silvestro Lega",
+              "label": "211",
+              "page": 218,
+              "endPage": 219,
+              "kind": "topic"
+            },
+            {
+              "title": "Telemaco Signorini",
+              "label": "213",
+              "page": 220,
+              "endPage": 220,
+              "kind": "topic"
+            },
+            {
+              "title": "27.4 Nuova architettura del ferro in Europa",
+              "label": "214",
+              "page": 221,
+              "endPage": 221,
+              "kind": "topic"
+            },
+            {
+              "title": "Le Esposizioni Universali",
+              "label": "215",
+              "page": 222,
+              "endPage": 225,
+              "kind": "topic"
+            },
+            {
+              "title": "Italia",
+              "label": "219",
+              "page": 226,
+              "endPage": 226,
+              "kind": "topic"
+            },
+            {
+              "title": "Luoghi e silenzi: Galleria Umberto I di Napoli",
+              "label": "220",
+              "page": 227,
+              "endPage": 227,
+              "kind": "topic"
+            },
+            {
+              "title": "Alessandro Antonelli",
+              "label": "221",
+              "page": 228,
+              "endPage": 228,
+              "kind": "topic"
+            },
+            {
+              "title": "27.5 William Morris e la Arts and Crafts",
+              "label": "222",
+              "page": 229,
+              "endPage": 230,
+              "kind": "topic"
+            },
+            {
+              "title": "27.6 Restauro architettonico",
+              "label": "224",
+              "page": 231,
+              "endPage": 231,
+              "kind": "topic"
+            },
+            {
+              "title": "Eugène Viollet-le-Duc e il restauro stilistico",
+              "label": "224",
+              "page": 231,
+              "endPage": 232,
+              "kind": "topic"
+            },
+            {
+              "title": "John Ruskin e il restauro romantico",
+              "label": "226",
+              "page": 233,
+              "endPage": 233,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "227",
+              "page": 234,
+              "endPage": 234,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "28. Impressionismo. En plein air",
+          "label": "228",
+          "page": 235,
+          "endPage": 272,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "L’ottimismo della ragione",
+              "label": "228",
+              "page": 235,
+              "endPage": 236,
+              "kind": "topic"
+            },
+            {
+              "title": "28.1 Impressionismo",
+              "label": "230",
+              "page": 237,
+              "endPage": 241,
+              "kind": "topic"
+            },
+            {
+              "title": "28.2 Édouard Manet",
+              "label": "235",
+              "page": 242,
+              "endPage": 247,
+              "kind": "topic"
+            },
+            {
+              "title": "28.3 Claude Monet",
+              "label": "241",
+              "page": 248,
+              "endPage": 252,
+              "kind": "topic"
+            },
+            {
+              "title": "28.4 Edgar Degas",
+              "label": "246",
+              "page": 253,
+              "endPage": 256,
+              "kind": "topic"
+            },
+            {
+              "title": "28.5 Pierre-Auguste Renoir",
+              "label": "250",
+              "page": 257,
+              "endPage": 260,
+              "kind": "topic"
+            },
+            {
+              "title": "28.6 Gli altri Impressionisti",
+              "label": "254",
+              "page": 261,
+              "endPage": 261,
+              "kind": "topic"
+            },
+            {
+              "title": "Camille Pissarro",
+              "label": "254",
+              "page": 261,
+              "endPage": 261,
+              "kind": "topic"
+            },
+            {
+              "title": "Alfred Sisley",
+              "label": "255",
+              "page": 262,
+              "endPage": 262,
+              "kind": "topic"
+            },
+            {
+              "title": "Berthe Morisot",
+              "label": "256",
+              "page": 263,
+              "endPage": 263,
+              "kind": "topic"
+            },
+            {
+              "title": "Jean-Frédéric Bazille",
+              "label": "257",
+              "page": 264,
+              "endPage": 264,
+              "kind": "topic"
+            },
+            {
+              "title": "Gustave Caillebotte",
+              "label": "257",
+              "page": 264,
+              "endPage": 265,
+              "kind": "topic"
+            },
+            {
+              "title": "28.7 «Italiani di Parigi»",
+              "label": "259",
+              "page": 266,
+              "endPage": 267,
+              "kind": "topic"
+            },
+            {
+              "title": "28.8 Fotografia",
+              "label": "261",
+              "page": 268,
+              "endPage": 271,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "265",
+              "page": 272,
+              "endPage": 272,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "29. Postimpressionismo. Alla ricerca di nuove vie",
+          "label": "266",
+          "page": 273,
+          "endPage": 310,
+          "kind": "chapter",
+          "children": [
+            {
+              "title": "L’Europa e il mondo alla svolta del nuovo secolo",
+              "label": "266",
+              "page": 273,
+              "endPage": 274,
+              "kind": "topic"
+            },
+            {
+              "title": "29.1 Tendenze postimpressioniste",
+              "label": "268",
+              "page": 275,
+              "endPage": 275,
+              "kind": "topic"
+            },
+            {
+              "title": "29.2 Paul Cézanne",
+              "label": "268",
+              "page": 275,
+              "endPage": 279,
+              "kind": "topic"
+            },
+            {
+              "title": "29.3 Georges Seurat",
+              "label": "273",
+              "page": 280,
+              "endPage": 283,
+              "kind": "topic"
+            },
+            {
+              "title": "29.4 Paul Signac",
+              "label": "277",
+              "page": 284,
+              "endPage": 284,
+              "kind": "topic"
+            },
+            {
+              "title": "29.5 Paul Gauguin",
+              "label": "278",
+              "page": 285,
+              "endPage": 288,
+              "kind": "topic"
+            },
+            {
+              "title": "29.6 Vincent van Gogh",
+              "label": "282",
+              "page": 289,
+              "endPage": 296,
+              "kind": "topic"
+            },
+            {
+              "title": "29.7 Henri de Toulouse-Lautrec",
+              "label": "290",
+              "page": 297,
+              "endPage": 299,
+              "kind": "topic"
+            },
+            {
+              "title": "29.8 John Singer Sargent",
+              "label": "293",
+              "page": 300,
+              "endPage": 300,
+              "kind": "topic"
+            },
+            {
+              "title": "29.9 Auguste Rodin",
+              "label": "294",
+              "page": 301,
+              "endPage": 302,
+              "kind": "topic"
+            },
+            {
+              "title": "29.10 Simbolismo",
+              "label": "296",
+              "page": 303,
+              "endPage": 303,
+              "kind": "topic"
+            },
+            {
+              "title": "Gustave Moreau",
+              "label": "296",
+              "page": 303,
+              "endPage": 303,
+              "kind": "topic"
+            },
+            {
+              "title": "Odilon Redon",
+              "label": "297",
+              "page": 304,
+              "endPage": 304,
+              "kind": "topic"
+            },
+            {
+              "title": "Arnold Böcklin",
+              "label": "298",
+              "page": 305,
+              "endPage": 305,
+              "kind": "topic"
+            },
+            {
+              "title": "29.11 Divisionismo italiano",
+              "label": "299",
+              "page": 306,
+              "endPage": 306,
+              "kind": "topic"
+            },
+            {
+              "title": "Giovanni Segantini",
+              "label": "299",
+              "page": 306,
+              "endPage": 307,
+              "kind": "topic"
+            },
+            {
+              "title": "Gaetano Previati",
+              "label": "301",
+              "page": 308,
+              "endPage": 308,
+              "kind": "topic"
+            },
+            {
+              "title": "Giuseppe Pellizza da Volpedo",
+              "label": "301",
+              "page": 308,
+              "endPage": 309,
+              "kind": "topic"
+            },
+            {
+              "title": "In sintesi",
+              "label": "303",
+              "page": 310,
+              "endPage": 310,
+              "kind": "topic"
+            }
+          ]
+        },
+        {
+          "title": "Itinerario nella città: I grandi piani urbanistici di fine Ottocento",
+          "label": "304",
+          "page": 311,
+          "endPage": 313,
+          "kind": "topic"
+        },
+        {
+          "title": "Itinerario nel patrimonio artistico: Il Musée d’Orsay di Parigi",
+          "label": "307",
+          "page": 314,
+          "endPage": 316,
+          "kind": "topic"
+        },
+        {
+          "title": "Case e botteghe d’artista: Il Museo Canova di Possagno",
+          "label": "310",
+          "page": 317,
+          "endPage": 317,
+          "kind": "topic"
+        },
+        {
+          "title": "Itinerari tematici: Natura e paesaggio tra Settecento e Ottocento",
+          "label": "311",
+          "page": 318,
+          "endPage": 318,
+          "kind": "topic"
+        },
+        {
+          "title": "English for Art: Colour and Light",
+          "label": "312",
+          "page": 319,
+          "endPage": 319,
+          "kind": "topic"
+        }
+      ]
+    },
+    {
+      "title": "Patrimonio e tutela · Itinerari di Educazione civica",
+      "label": "313",
+      "page": 320,
+      "endPage": 321,
+      "kind": "appendix"
+    },
+    {
+      "title": "Indice dei nomi",
+      "label": "315",
+      "page": 322,
+      "endPage": 327,
+      "kind": "appendix"
+    },
+    {
+      "title": "Indice dei luoghi",
+      "label": "320",
+      "page": 327,
+      "endPage": 332,
+      "kind": "appendix"
+    },
+    {
+      "title": "Fonti delle illustrazioni",
+      "label": "326",
+      "page": 333,
+      "endPage": 333,
+      "kind": "appendix"
+    }
+  ],
+  "candidates": []
+}

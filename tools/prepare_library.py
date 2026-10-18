@@ -174,6 +174,9 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
     for book in catalog:
         if not re.fullmatch(r'[a-zA-Z0-9_-]+', book['id']):
             raise ValueError('Identificativo libro non valido')
+        book_section_pages = book.get('sectionPages', section_pages)
+        if type(book_section_pages) is not int or not 1 <= book_section_pages <= 32:
+            raise ValueError('Dimensione sezioni non valida')
         # Reassemble split sources on disk, never as one large Python bytes object.
         with tempfile.TemporaryDirectory(prefix='scaffale-source-') as tmp:
             if book.get('parts'):
@@ -190,7 +193,7 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
                     digest.update(block)
             reviewed_bytes = local_path(root, book['navigationUrl']).read_bytes() if book.get('navigationUrl') else b''
             nav_digest = hashlib.sha256(reviewed_bytes).hexdigest()
-            revision = hashlib.sha256(f'{digest.hexdigest()}:format6-turn64-only-128x176:{section_pages}:{pymupdf.VersionBind}:{nav_digest}'.encode()).hexdigest()[:16]
+            revision = hashlib.sha256(f'{digest.hexdigest()}:format7-lossless-objects:{book_section_pages}:{pymupdf.VersionBind}:{nav_digest}'.encode()).hexdigest()[:16]
             relative = Path('prepared') / book['id'] / revision
             folder = output / relative
             folder.mkdir(parents=True)
@@ -203,14 +206,14 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
                 previews = [{'width': page.rect.width, 'height': page.rect.height} for page in doc]
                 turn_sheets, turn_tiles = make_turn_sheets(folder, previews, doc)
                 sections = []
-                for first in range(0, len(doc), section_pages):
-                    count = min(section_pages, len(doc) - first)
+                for first in range(0, len(doc), book_section_pages):
+                    count = min(book_section_pages, len(doc) - first)
                     name = f'{first + 1:05d}.pdf'
                     with pymupdf.open() as section:
                         section.insert_pdf(doc, from_page=first, to_page=first + count - 1,
                                            links=False, annots=True)
                         preserve_page_properties(doc, section, first, count)
-                        section.save(folder / name, garbage=3, deflate=True)
+                        section.save(folder / name, garbage=4, deflate=True, use_objstms=1)
                     sections.append({'first': first + 1, 'count': count, 'url': name,
                                      'bytes': (folder / name).stat().st_size})
                 write_json(folder / 'search.json', [page.get_text(sort=True) for page in doc])

@@ -10,9 +10,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\.pdf(?:\?|$)/.test(r.url()))requests.push(r.url());});
   await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({path:process.env.PDFJS_TEST_DIR+'/'+(r.request().url().includes('worker')?'pdf.worker.min.js':'pdf.min.js'),contentType:'application/javascript'}));
   await page.route('**/turn-*.webp',async r=>{await new Promise(resolve=>setTimeout(resolve,180));try{await r.continue();}catch{}});
-  await page.goto(process.env.TEST_URL||'http://localhost:8770');await page.waitForFunction(()=>includedBooks.length===11);
+  await page.goto(process.env.TEST_URL||'http://localhost:8770');await page.waitForFunction(()=>includedBooks.length===12);
   if(engine===chromium)await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate',{rate:4});
-  for(const id of ['included-amaldi-2','included-matematica-blu-5','included-performer-2','included-forza-pensiero-3a']){
+  for(const id of ['included-itinerario-arte-4','included-amaldi-2','included-matematica-blu-5','included-performer-2','included-forza-pensiero-3a']){
    const before=requests.length,sheetsBefore=sheetRequests.length;
    await page.evaluate(async id=>{await openBook(id);stopSharpen();},id);
    const burst=await page.evaluate(async()=>{

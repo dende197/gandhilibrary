@@ -153,7 +153,8 @@
     "url": "library/forza-pensiero-3a.pdf",
     "coverUrl": "library/covers/included-forza-pensiero-3a.jpg",
     "navigationUrl": "library/navigation/forza-pensiero-3a.json",
-    "sourceSha256": "fbe8e393c67b2ecf4703584ee0c616b2f68ec084de0a976c97a7cda92cc4aad4"
+    "sourceSha256": "fbe8e393c67b2ecf4703584ee0c616b2f68ec084de0a976c97a7cda92cc4aad4",
+    "sectionPages": 16
   },
   {
     "id": "included-forza-pensiero-3b",
@@ -164,7 +165,8 @@
     "url": "library/forza-pensiero-3b.pdf",
     "coverUrl": "library/covers/included-forza-pensiero-3b.jpg",
     "navigationUrl": "library/navigation/forza-pensiero-3b.json",
-    "sourceSha256": "fdfc02a7b32544cbd4944adc5a74f2fe8ca88d537298ef97e50440436406b054"
+    "sourceSha256": "fdfc02a7b32544cbd4944adc5a74f2fe8ca88d537298ef97e50440436406b054",
+    "sectionPages": 16
   },
   {
     "id": "included-letteratura-2",
@@ -175,7 +177,8 @@
     "url": "library/letteratura-2.pdf",
     "coverUrl": "library/covers/included-letteratura-2.jpg",
     "navigationUrl": "library/navigation/letteratura-2.json",
-    "sourceSha256": "bce253f0d6c4a2e5417ee10b4ae95cf1699421f50abed4bfd2d19fa5669d79de"
+    "sourceSha256": "bce253f0d6c4a2e5417ee10b4ae95cf1699421f50abed4bfd2d19fa5669d79de",
+    "sectionPages": 16
   },
   {
     "id": "included-storia-2",
@@ -186,7 +189,8 @@
     "url": "library/storia-2.pdf",
     "coverUrl": "library/covers/included-storia-2.jpg",
     "navigationUrl": "library/navigation/storia-2.json",
-    "sourceSha256": "2038b5a550695f2ff0544fe8fca572ace6acb8dbd57813b56fa16914a5334289"
+    "sourceSha256": "2038b5a550695f2ff0544fe8fca572ace6acb8dbd57813b56fa16914a5334289",
+    "sectionPages": 16
   },
   {
     "id": "included-storia-3a",
@@ -197,7 +201,8 @@
     "url": "library/storia-3a.pdf",
     "coverUrl": "library/covers/included-storia-3a.jpg",
     "navigationUrl": "library/navigation/storia-3a.json",
-    "sourceSha256": "5357b71cfb51e25d4e3c4a5dce91547980053a4dc67e8da8cafacb211e8091fc"
+    "sourceSha256": "5357b71cfb51e25d4e3c4a5dce91547980053a4dc67e8da8cafacb211e8091fc",
+    "sectionPages": 16
   },
   {
     "id": "included-storia-3b",
@@ -208,6 +213,54 @@
     "url": "library/storia-3b.pdf",
     "coverUrl": "library/covers/included-storia-3b.jpg",
     "navigationUrl": "library/navigation/storia-3b.json",
-    "sourceSha256": "7e0234a813fb91e5acd2da55e06068c6f323c194fc70417f143719881f352cf4"
+    "sourceSha256": "7e0234a813fb91e5acd2da55e06068c6f323c194fc70417f143719881f352cf4",
+    "sectionPages": 16
+  },
+  {
+    "id": "included-itinerario-arte-4",
+    "title": "Itinerario nell’arte · Volume 4",
+    "subject": "Storia dell’arte",
+    "filename": "Itinerario_nell_arte_versione_arancione_4.pdf",
+    "bytes": 141296237,
+    "chunkSize": 4194304,
+    "parts": [
+      "library/itinerario-arte-4/000.bin",
+      "library/itinerario-arte-4/001.bin",
+      "library/itinerario-arte-4/002.bin",
+      "library/itinerario-arte-4/003.bin",
+      "library/itinerario-arte-4/004.bin",
+      "library/itinerario-arte-4/005.bin",
+      "library/itinerario-arte-4/006.bin",
+      "library/itinerario-arte-4/007.bin",
+      "library/itinerario-arte-4/008.bin",
+      "library/itinerario-arte-4/009.bin",
+      "library/itinerario-arte-4/010.bin",
+      "library/itinerario-arte-4/011.bin",
+      "library/itinerario-arte-4/012.bin",
+      "library/itinerario-arte-4/013.bin",
+      "library/itinerario-arte-4/014.bin",
+      "library/itinerario-arte-4/015.bin",
+      "library/itinerario-arte-4/016.bin",
+      "library/itinerario-arte-4/017.bin",
+      "library/itinerario-arte-4/018.bin",
+      "library/itinerario-arte-4/019.bin",
+      "library/itinerario-arte-4/020.bin",
+      "library/itinerario-arte-4/021.bin",
+      "library/itinerario-arte-4/022.bin",
+      "library/itinerario-arte-4/023.bin",
+      "library/itinerario-arte-4/024.bin",
+      "library/itinerario-arte-4/025.bin",
+      "library/itinerario-arte-4/026.bin",
+      "library/itinerario-arte-4/027.bin",
+      "library/itinerario-arte-4/028.bin",
+      "library/itinerario-arte-4/029.bin",
+      "library/itinerario-arte-4/030.bin",
+      "library/itinerario-arte-4/031.bin",
+      "library/itinerario-arte-4/032.bin",
+      "library/itinerario-arte-4/033.bin"
+    ],
+    "coverUrl": "library/covers/included-itinerario-arte-4.jpg",
+    "navigationUrl": "library/navigation/itinerario-arte-4.json",
+    "sourceSha256": "1d2f03089d12b9cb5d880b1854ff21cb3b3a8ff70406f3745c3ffc0e92cc1661"
   }
 ]

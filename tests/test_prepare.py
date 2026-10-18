@@ -68,6 +68,35 @@ class PreparationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 builder.prepare(root, out)
 
+    def test_per_book_section_size_keeps_page_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'source'
+            (root / 'library').mkdir(parents=True)
+            source = root / 'library/book.pdf'
+            with pymupdf.open() as doc:
+                for n in range(19):
+                    doc.new_page().insert_text((40, 40), f'Page {n + 1}')
+                doc.save(source)
+            book = {'id': 'test', 'title': 'Test', 'url': 'library/book.pdf', 'sectionPages': 16}
+            (root / 'library/catalog.json').write_text(json.dumps([book]))
+            out = Path(tmp) / 'site'
+            builder.prepare(root, out)
+            entry = json.loads((out / 'library/catalog.json').read_text())[0]
+            path = out / entry['prepared']
+            manifest = json.loads(path.read_text())
+            self.assertEqual([s['count'] for s in manifest['sections']], [16, 3])
+            with pymupdf.open(source) as original:
+                for section in manifest['sections']:
+                    with pymupdf.open(path.parent / section['url']) as prepared:
+                        for i, page in enumerate(prepared):
+                            ref = original[section['first'] - 1 + i]
+                            self.assertEqual(page.get_text(), ref.get_text())
+                            self.assertEqual(page.get_pixmap().samples, ref.get_pixmap().samples)
+            book['sectionPages'] = 0
+            (root / 'library/catalog.json').write_text(json.dumps([book]))
+            with self.assertRaisesRegex(ValueError, 'Dimensione sezioni'):
+                builder.prepare(root, Path(tmp) / 'invalid')
+
     def test_reviewed_index_is_bound_to_source_and_survives_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'source'
