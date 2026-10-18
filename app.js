@@ -287,8 +287,12 @@ const PageStore = (()=>{
     job.promise=(async()=>{
       try{
         await acquire(job);check();
-        let page=null,bitmap=null;
-        if(preview){
+        let page=null,bitmap=null,turnImage=null;
+        if(preview && job.doc.getTurnImage){
+          try{turnImage=await job.doc.getTurnImage(n);check();if(turnImage)bitmap=turnImage.image;}
+          catch(error){check();}
+        }
+        if(preview?.url && !bitmap){
           try{
             const response=await fetch(preview.url,{signal:job.controller.signal});
             if(!response.ok)throw new Error('Anteprima non disponibile');
@@ -301,13 +305,16 @@ const PageStore = (()=>{
         const base=bitmap?preview:page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
-        const density=bitmap?bitmap.naturalWidth/vp.width:Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
+        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
         check();
         if(bitmap){
-          canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.src='';stats.previews++;
+          const ctx=canvas.getContext('2d',{alpha:false});
+          if(turnImage)ctx.drawImage(bitmap,turnImage.x,turnImage.y,turnImage.width,turnImage.height,0,0,canvas.width,canvas.height);
+          else{ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.src='';}
+          stats.previews++;
         }else{
           stats.renders++;
           job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
@@ -340,6 +347,7 @@ const PageStore = (()=>{
     const previews=!!R.doc?.getPreview?.(1);
     if(!R.doc || document.hidden || (!previews && readerBusy())) return;
     lastPrefetchDir = dir;
+    R.doc.warmTurnImages?.(R.page,dir);
     const version=renderVersion,background=backgroundVersion;
     const busy=()=>version!==renderVersion || (!previews && (background!==backgroundVersion || readerBusy()));
     const steps = (previews && !R.spread?[1,-1,2,3,4]:[1,-1]).map(n=>n*(dir<0?-1:1));
@@ -487,6 +495,7 @@ async function renderSpread(n, preserve = false, turn = 0){
     while(version===renderVersion && (pan || pinch || live))await new Promise(requestAnimationFrame);
     if(version!==renderVersion)return;
     commits.forEach(commit=>commit?.());
+    readingIdleUntil=performance.now()+180;
     PageStore.trim();
     if(preserve && oldWidth && oldHeight){
       camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;

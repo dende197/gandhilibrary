@@ -59,6 +59,17 @@
     "sourceSha256": "6bad162a397af4554890fbd5f8609af68f8521b1cc6f41f99d60fc9c3fe89b52"
   },
   {
+    "id": "included-amaldi-2",
+    "title": "Il nuovo Amaldi · Volume 2",
+    "subject": "Fisica",
+    "filename": "Il_nuovo_Amaldi_per_i_licei_scientifici_blu_2.pdf",
+    "bytes": 74868880,
+    "url": "library/amaldi-2.pdf",
+    "coverUrl": "library/covers/included-amaldi-2.jpg",
+    "navigationUrl": "library/navigation/amaldi-2.json",
+    "sourceSha256": "0285335b946541010f9010f11eb47d28df45853336f3ac295c849afb2cdd41f4"
+  },
+  {
     "id": "included-amaldi-3",
     "title": "Il nuovo Amaldi · Volume 3",
     "subject": "Fisica",

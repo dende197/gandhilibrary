@@ -45,14 +45,17 @@ class PreparationTest(unittest.TestCase):
             self.assertEqual(manifest['navigation']['labels'][3], '1')
             self.assertEqual(manifest['navigation']['chapters'][0]['page'], 4)
             self.assertEqual(len(manifest['previews']),19)
+            self.assertEqual(len(manifest['turnTiles']),19)
+            self.assertEqual(len(manifest['turnSheets']),1)
+            for index,x,y,w,h in manifest['turnTiles']:
+                sheet=manifest['turnSheets'][index]
+                self.assertLessEqual(x+w,sheet['width'])
+                self.assertLessEqual(y+h,sheet['height'])
+                self.assertAlmostEqual(w/h,500/700,delta=.01)
             for preview in manifest['previews']:
                 self.assertEqual((preview['width'],preview['height']),(500,700))
-                image_path=manifest_path.parent/preview['url']
-                self.assertLessEqual(image_path.stat().st_size,24*1024)
-                with Image.open(image_path) as image:
-                    self.assertEqual(image.format,'WEBP')
-                    self.assertLessEqual(image.width,640)
-                    self.assertAlmostEqual(image.width/image.height,500/700,places=2)
+                self.assertNotIn('url',preview)
+            self.assertFalse(list(manifest_path.parent.glob('preview-*.webp')))
             with pymupdf.open(source) as src:
                 for section in manifest['sections']:
                     with pymupdf.open(manifest_path.parent / section['url']) as pdf:
@@ -102,6 +105,23 @@ class PreparationTest(unittest.TestCase):
             builder.prepare(root, Path(tmp) / 'updated')
             changed = json.loads((Path(tmp) / 'updated/library/catalog.json').read_text())[0]
             self.assertNotEqual(built['prepared'], changed['prepared'], 'Metadata edits invalidate cached manifests')
+
+    def test_turn_sheet_boundary_preserves_page_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            Image.new('RGB',(400,600),'red').save(folder/'red.webp',lossless=True)
+            Image.new('RGB',(600,400),'blue').save(folder/'blue.webp',lossless=True)
+            previews=[{'url':'red.webp'}]*64+[{'url':'blue.webp'}]
+            sheets,tiles=builder.make_turn_sheets(folder,previews)
+            self.assertEqual(len(sheets),2)
+            self.assertEqual(tiles[63][0],0)
+            self.assertEqual(tiles[64][0],1)
+            for n,channel in [(63,0),(64,2)]:
+                index,x,y,w,h=tiles[n]
+                with Image.open(folder/sheets[index]['url']) as image:
+                    pixel=image.getpixel((x+w//2,y+h//2))
+                    self.assertGreater(pixel[channel],240)
+                    self.assertLess(pixel[2-channel],15)
 
 
 if __name__ == '__main__':

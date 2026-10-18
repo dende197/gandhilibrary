@@ -1,0 +1,1542 @@
+{
+  "version": 1,
+  "verified": true,
+  "revision": "amaldi-2-2026-10-v1",
+  "sourceSha256": "0285335b946541010f9010f11eb47d28df45853336f3ac295c849afb2cdd41f4",
+  "pages": 495,
+  "labels": [
+    "Copertina",
+    "IV",
+    "V",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "X",
+    "XI",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39",
+    "40",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51",
+    "52",
+    "53",
+    "54",
+    "55",
+    "56",
+    "57",
+    "58",
+    "59",
+    "60",
+    "61",
+    "62",
+    "63",
+    "64",
+    "65",
+    "66",
+    "67",
+    "68",
+    "69",
+    "70",
+    "71",
+    "72",
+    "73",
+    "74",
+    "75",
+    "76",
+    "77",
+    "78",
+    "79",
+    "80",
+    "81",
+    "82",
+    "83",
+    "84",
+    "85",
+    "86",
+    "87",
+    "88",
+    "89",
+    "90",
+    "91",
+    "P5",
+    "P6",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99",
+    "100",
+    "101",
+    "102",
+    "103",
+    "104",
+    "105",
+    "106",
+    "107",
+    "108",
+    "109",
+    "110",
+    "111",
+    "112",
+    "113",
+    "114",
+    "115",
+    "116",
+    "117",
+    "118",
+    "119",
+    "120",
+    "121",
+    "122",
+    "123",
+    "124",
+    "125",
+    "126",
+    "127",
+    "128",
+    "129",
+    "130",
+    "131",
+    "132",
+    "133",
+    "134",
+    "135",
+    "136",
+    "137",
+    "138",
+    "139",
+    "140",
+    "141",
+    "142",
+    "143",
+    "144",
+    "145",
+    "146",
+    "147",
+    "148",
+    "149",
+    "150",
+    "151",
+    "152",
+    "153",
+    "154",
+    "155",
+    "156",
+    "157",
+    "158",
+    "159",
+    "160",
+    "161",
+    "162",
+    "163",
+    "164",
+    "165",
+    "166",
+    "167",
+    "168",
+    "169",
+    "170",
+    "171",
+    "172",
+    "173",
+    "174",
+    "175",
+    "176",
+    "177",
+    "178",
+    "179",
+    "P7",
+    "P8",
+    "180",
+    "181",
+    "182",
+    "183",
+    "184",
+    "185",
+    "186",
+    "187",
+    "188",
+    "189",
+    "190",
+    "191",
+    "192",
+    "193",
+    "194",
+    "195",
+    "196",
+    "197",
+    "198",
+    "199",
+    "200",
+    "201",
+    "202",
+    "203",
+    "204",
+    "205",
+    "206",
+    "207",
+    "208",
+    "209",
+    "210",
+    "211",
+    "212",
+    "213",
+    "214",
+    "215",
+    "216",
+    "217",
+    "P9",
+    "P10",
+    "218",
+    "219",
+    "220",
+    "221",
+    "222",
+    "223",
+    "224",
+    "225",
+    "226",
+    "227",
+    "228",
+    "229",
+    "230",
+    "231",
+    "232",
+    "233",
+    "234",
+    "235",
+    "236",
+    "237",
+    "238",
+    "239",
+    "240",
+    "241",
+    "242",
+    "243",
+    "244",
+    "245",
+    "246",
+    "247",
+    "248",
+    "249",
+    "250",
+    "251",
+    "252",
+    "253",
+    "254",
+    "255",
+    "256",
+    "257",
+    "258",
+    "259",
+    "260",
+    "261",
+    "262",
+    "263",
+    "264",
+    "265",
+    "266",
+    "267",
+    "268",
+    "269",
+    "270",
+    "271",
+    "272",
+    "273",
+    "274",
+    "275",
+    "276",
+    "277",
+    "278",
+    "279",
+    "280",
+    "281",
+    "282",
+    "283",
+    "284",
+    "285",
+    "286",
+    "287",
+    "288",
+    "289",
+    "290",
+    "291",
+    "292",
+    "293",
+    "294",
+    "295",
+    "296",
+    "297",
+    "298",
+    "299",
+    "300",
+    "301",
+    "302",
+    "303",
+    "304",
+    "305",
+    "306",
+    "307",
+    "308",
+    "309",
+    "310",
+    "311",
+    "312",
+    "313",
+    "314",
+    "315",
+    "316",
+    "317",
+    "318",
+    "319",
+    "320",
+    "P11",
+    "P12",
+    "321",
+    "322",
+    "323",
+    "324",
+    "325",
+    "326",
+    "327",
+    "328",
+    "329",
+    "330",
+    "331",
+    "332",
+    "333",
+    "334",
+    "335",
+    "336",
+    "337",
+    "338",
+    "339",
+    "340",
+    "341",
+    "342",
+    "343",
+    "344",
+    "345",
+    "346",
+    "347",
+    "348",
+    "349",
+    "350",
+    "351",
+    "352",
+    "353",
+    "354",
+    "355",
+    "356",
+    "357",
+    "358",
+    "359",
+    "360",
+    "P13",
+    "P14",
+    "361",
+    "362",
+    "363",
+    "364",
+    "365",
+    "366",
+    "367",
+    "368",
+    "369",
+    "370",
+    "371",
+    "372",
+    "373",
+    "374",
+    "375",
+    "376",
+    "377",
+    "378",
+    "379",
+    "380",
+    "381",
+    "382",
+    "383",
+    "384",
+    "385",
+    "386",
+    "387",
+    "388",
+    "389",
+    "390",
+    "391",
+    "392",
+    "393",
+    "394",
+    "395",
+    "396",
+    "397",
+    "398",
+    "399",
+    "400",
+    "401",
+    "402",
+    "P15",
+    "P16",
+    "403",
+    "404",
+    "405",
+    "406",
+    "407",
+    "408",
+    "409",
+    "410",
+    "411",
+    "412",
+    "413",
+    "414",
+    "415",
+    "416",
+    "417",
+    "418",
+    "419",
+    "420",
+    "421",
+    "422",
+    "423",
+    "424",
+    "425",
+    "426",
+    "427",
+    "428",
+    "429",
+    "430",
+    "431",
+    "432",
+    "433",
+    "434",
+    "435",
+    "436",
+    "437",
+    "438",
+    "439",
+    "440",
+    "441",
+    "442",
+    "443",
+    "444",
+    "445",
+    "446",
+    "447",
+    "448",
+    "449",
+    "450",
+    "451",
+    "452",
+    "453",
+    "454",
+    "455",
+    "456",
+    "457",
+    "458",
+    "459",
+    "460",
+    "461",
+    "462",
+    "463",
+    "464",
+    "465",
+    "466",
+    "467",
+    "468",
+    "469",
+    "470",
+    "Crediti"
+  ],
+  "chapters": [
+    {
+      "title": "12. Le onde e il suono",
+      "page": 10,
+      "label": "2",
+      "endPage": 73,
+      "children": [
+        {
+          "title": "I moti ondulatori",
+          "label": "2",
+          "page": 10,
+          "endPage": 13,
+          "kind": "topic"
+        },
+        {
+          "title": "Le onde periodiche",
+          "label": "6",
+          "page": 14,
+          "endPage": 18,
+          "kind": "topic"
+        },
+        {
+          "title": "Le caratteristiche delle onde sonore",
+          "label": "11",
+          "page": 19,
+          "endPage": 23,
+          "kind": "topic"
+        },
+        {
+          "title": "L’effetto Doppler",
+          "label": "16",
+          "page": 24,
+          "endPage": 27,
+          "kind": "topic"
+        },
+        {
+          "title": "Le onde armoniche",
+          "label": "20",
+          "page": 28,
+          "endPage": 32,
+          "kind": "topic"
+        },
+        {
+          "title": "Sovrapposizione di onde lungo una retta",
+          "label": "25",
+          "page": 33,
+          "endPage": 36,
+          "kind": "topic"
+        },
+        {
+          "title": "Le onde stazionarie",
+          "label": "29",
+          "page": 37,
+          "endPage": 41,
+          "kind": "topic"
+        },
+        {
+          "title": "L’interferenza in un piano e nello spazio",
+          "label": "34",
+          "page": 42,
+          "endPage": 42,
+          "kind": "topic"
+        },
+        {
+          "title": "La diffrazione",
+          "label": "35",
+          "page": 43,
+          "endPage": 44,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "37",
+          "page": 45,
+          "endPage": 48,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Mechanical waves e Sound",
+          "label": "P1",
+          "page": 49,
+          "endPage": 52,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "41",
+          "page": 53,
+          "endPage": 54,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "43",
+          "page": 55,
+          "endPage": 68,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "57",
+          "page": 69,
+          "endPage": 71,
+          "kind": "topic"
+        },
+        {
+          "title": "La fisica dietro le decisioni: quanta energia possiamo ricavare dalle onde?",
+          "label": "60",
+          "page": 72,
+          "endPage": 72,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "61",
+          "page": 73,
+          "endPage": 73,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "13. La natura della luce",
+      "page": 74,
+      "label": "62",
+      "endPage": 131,
+      "children": [
+        {
+          "title": "La riflessione e la rifrazione della luce in sintesi",
+          "label": "62",
+          "page": 74,
+          "endPage": 75,
+          "kind": "topic"
+        },
+        {
+          "title": "Corpuscoli e onde",
+          "label": "64",
+          "page": 76,
+          "endPage": 80,
+          "kind": "topic"
+        },
+        {
+          "title": "I colori",
+          "label": "69",
+          "page": 81,
+          "endPage": 82,
+          "kind": "topic"
+        },
+        {
+          "title": "L’energia della luce",
+          "label": "71",
+          "page": 83,
+          "endPage": 86,
+          "kind": "topic"
+        },
+        {
+          "title": "L’interferenza della luce e l’esperimento di Young",
+          "label": "75",
+          "page": 87,
+          "endPage": 91,
+          "kind": "topic"
+        },
+        {
+          "title": "L’interferenza per doppia riflessione",
+          "label": "80",
+          "page": 92,
+          "endPage": 95,
+          "kind": "topic"
+        },
+        {
+          "title": "La diffrazione della luce",
+          "label": "84",
+          "page": 96,
+          "endPage": 101,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "90",
+          "page": 102,
+          "endPage": 103,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Physical optics",
+          "label": "P5",
+          "page": 104,
+          "endPage": 105,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "92",
+          "page": 106,
+          "endPage": 107,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "94",
+          "page": 108,
+          "endPage": 121,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "108",
+          "page": 122,
+          "endPage": 124,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "111",
+          "page": 125,
+          "endPage": 125,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: quesiti",
+          "label": "112",
+          "page": 126,
+          "endPage": 126,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: problemi",
+          "label": "113",
+          "page": 127,
+          "endPage": 130,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per l’esame?",
+          "label": "117",
+          "page": 131,
+          "endPage": 131,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "14. La carica elettrica e la legge di Coulomb",
+      "page": 132,
+      "label": "118",
+      "endPage": 165,
+      "children": [
+        {
+          "title": "I corpi elettrizzati e la carica elettrica",
+          "label": "118",
+          "page": 132,
+          "endPage": 135,
+          "kind": "topic"
+        },
+        {
+          "title": "La carica elettrica nei conduttori",
+          "label": "122",
+          "page": 136,
+          "endPage": 139,
+          "kind": "topic"
+        },
+        {
+          "title": "La legge di Coulomb",
+          "label": "126",
+          "page": 140,
+          "endPage": 146,
+          "kind": "topic"
+        },
+        {
+          "title": "La polarizzazione degli isolanti",
+          "label": "133",
+          "page": 147,
+          "endPage": 150,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "137",
+          "page": 151,
+          "endPage": 152,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "139",
+          "page": 153,
+          "endPage": 154,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "141",
+          "page": 155,
+          "endPage": 161,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "148",
+          "page": 162,
+          "endPage": 164,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "151",
+          "page": 165,
+          "endPage": 165,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "15. Il campo elettrico",
+      "page": 166,
+      "label": "152",
+      "endPage": 213,
+      "children": [
+        {
+          "title": "Il vettore campo elettrico",
+          "label": "152",
+          "page": 166,
+          "endPage": 171,
+          "kind": "topic"
+        },
+        {
+          "title": "La matematica per la fisica: campo elettrico di una distribuzione continua di carica",
+          "label": "158",
+          "page": 172,
+          "endPage": 172,
+          "kind": "topic"
+        },
+        {
+          "title": "Le linee del campo elettrico",
+          "label": "159",
+          "page": 173,
+          "endPage": 174,
+          "kind": "topic"
+        },
+        {
+          "title": "Il flusso di un campo vettoriale",
+          "label": "161",
+          "page": 175,
+          "endPage": 177,
+          "kind": "topic"
+        },
+        {
+          "title": "Il teorema di Gauss per il campo elettrico",
+          "label": "164",
+          "page": 178,
+          "endPage": 179,
+          "kind": "topic"
+        },
+        {
+          "title": "Il campo elettrico di un piano infinito di carica",
+          "label": "166",
+          "page": 180,
+          "endPage": 183,
+          "kind": "topic"
+        },
+        {
+          "title": "I campi elettrici di altre distribuzioni di carica simmetriche",
+          "label": "170",
+          "page": 184,
+          "endPage": 188,
+          "kind": "topic"
+        },
+        {
+          "title": "Calcolo dei campi elettrici del filo infinito e della sfera di carica",
+          "label": "175",
+          "page": 189,
+          "endPage": 191,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "178",
+          "page": 192,
+          "endPage": 193,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Electric charge and electric field",
+          "label": "P7",
+          "page": 194,
+          "endPage": 195,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "180",
+          "page": 196,
+          "endPage": 197,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "182",
+          "page": 198,
+          "endPage": 209,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "194",
+          "page": 210,
+          "endPage": 212,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "197",
+          "page": 213,
+          "endPage": 213,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "16. Il potenziale elettrico",
+      "page": 214,
+      "label": "198",
+      "endPage": 247,
+      "children": [
+        {
+          "title": "L’energia potenziale elettrica",
+          "label": "198",
+          "page": 214,
+          "endPage": 219,
+          "kind": "topic"
+        },
+        {
+          "title": "Dall’energia potenziale al potenziale elettrico",
+          "label": "204",
+          "page": 220,
+          "endPage": 226,
+          "kind": "topic"
+        },
+        {
+          "title": "Le superfici equipotenziali",
+          "label": "211",
+          "page": 227,
+          "endPage": 229,
+          "kind": "topic"
+        },
+        {
+          "title": "La circuitazione del campo elettrico",
+          "label": "214",
+          "page": 230,
+          "endPage": 231,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "216",
+          "page": 232,
+          "endPage": 233,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Electric potential",
+          "label": "P9",
+          "page": 234,
+          "endPage": 235,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "218",
+          "page": 236,
+          "endPage": 237,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "220",
+          "page": 238,
+          "endPage": 244,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "227",
+          "page": 245,
+          "endPage": 246,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "229",
+          "page": 247,
+          "endPage": 247,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "17. I conduttori carichi",
+      "page": 248,
+      "label": "230",
+      "endPage": 305,
+      "children": [
+        {
+          "title": "L’equilibrio elettrostatico dei conduttori",
+          "label": "230",
+          "page": 248,
+          "endPage": 254,
+          "kind": "topic"
+        },
+        {
+          "title": "L’equilibrio elettrostatico di due sfere conduttrici collegate",
+          "label": "237",
+          "page": 255,
+          "endPage": 256,
+          "kind": "topic"
+        },
+        {
+          "title": "La capacità elettrostatica",
+          "label": "239",
+          "page": 257,
+          "endPage": 259,
+          "kind": "topic"
+        },
+        {
+          "title": "Il condensatore piano",
+          "label": "242",
+          "page": 260,
+          "endPage": 266,
+          "kind": "topic"
+        },
+        {
+          "title": "Condensatori in parallelo e in serie",
+          "label": "249",
+          "page": 267,
+          "endPage": 270,
+          "kind": "topic"
+        },
+        {
+          "title": "L’energia di un condensatore",
+          "label": "253",
+          "page": 271,
+          "endPage": 273,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso le equazioni di Maxwell",
+          "label": "256",
+          "page": 274,
+          "endPage": 274,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "257",
+          "page": 275,
+          "endPage": 277,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "260",
+          "page": 278,
+          "endPage": 279,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "262",
+          "page": 280,
+          "endPage": 288,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "271",
+          "page": 289,
+          "endPage": 290,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "273",
+          "page": 291,
+          "endPage": 291,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: quesiti",
+          "label": "274",
+          "page": 292,
+          "endPage": 296,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: problemi",
+          "label": "279",
+          "page": 297,
+          "endPage": 304,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per l’esame?",
+          "label": "287",
+          "page": 305,
+          "endPage": 305,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "18. I circuiti elettrici",
+      "page": 306,
+      "label": "288",
+      "endPage": 357,
+      "children": [
+        {
+          "title": "La corrente elettrica",
+          "label": "288",
+          "page": 306,
+          "endPage": 309,
+          "kind": "topic"
+        },
+        {
+          "title": "La prima legge di Ohm",
+          "label": "292",
+          "page": 310,
+          "endPage": 312,
+          "kind": "topic"
+        },
+        {
+          "title": "Resistori in serie e in parallelo",
+          "label": "295",
+          "page": 313,
+          "endPage": 317,
+          "kind": "topic"
+        },
+        {
+          "title": "La seconda legge di Ohm",
+          "label": "300",
+          "page": 318,
+          "endPage": 321,
+          "kind": "topic"
+        },
+        {
+          "title": "Generatori di tensione ideali e reali",
+          "label": "304",
+          "page": 322,
+          "endPage": 324,
+          "kind": "topic"
+        },
+        {
+          "title": "Le leggi di Kirchhoff",
+          "label": "307",
+          "page": 325,
+          "endPage": 327,
+          "kind": "topic"
+        },
+        {
+          "title": "La trasformazione dell’energia nei circuiti elettrici",
+          "label": "310",
+          "page": 328,
+          "endPage": 330,
+          "kind": "topic"
+        },
+        {
+          "title": "Il circuito RC",
+          "label": "313",
+          "page": 331,
+          "endPage": 335,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "318",
+          "page": 336,
+          "endPage": 338,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Direct current circuits",
+          "label": "P11",
+          "page": 339,
+          "endPage": 340,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "321",
+          "page": 341,
+          "endPage": 342,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "323",
+          "page": 343,
+          "endPage": 353,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "334",
+          "page": 354,
+          "endPage": 356,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "337",
+          "page": 357,
+          "endPage": 357,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "19. La conduzione elettrica nella materia",
+      "page": 358,
+      "label": "338",
+      "endPage": 391,
+      "children": [
+        {
+          "title": "La corrente elettrica nei metalli",
+          "label": "338",
+          "page": 358,
+          "endPage": 361,
+          "kind": "topic"
+        },
+        {
+          "title": "L’estrazione di elettroni da un metallo",
+          "label": "342",
+          "page": 362,
+          "endPage": 367,
+          "kind": "topic"
+        },
+        {
+          "title": "La corrente elettrica nelle soluzioni elettrolitiche",
+          "label": "348",
+          "page": 368,
+          "endPage": 372,
+          "kind": "topic"
+        },
+        {
+          "title": "Le pile",
+          "label": "353",
+          "page": 373,
+          "endPage": 375,
+          "kind": "topic"
+        },
+        {
+          "title": "La corrente elettrica nei gas",
+          "label": "356",
+          "page": 376,
+          "endPage": 378,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "359",
+          "page": 379,
+          "endPage": 380,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Electric current in metal",
+          "label": "P13",
+          "page": 381,
+          "endPage": 382,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "361",
+          "page": 383,
+          "endPage": 384,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "363",
+          "page": 385,
+          "endPage": 388,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "367",
+          "page": 389,
+          "endPage": 389,
+          "kind": "topic"
+        },
+        {
+          "title": "La fisica dietro le decisioni: quanto è verde l’auto elettrica?",
+          "label": "368",
+          "page": 390,
+          "endPage": 390,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "369",
+          "page": 391,
+          "endPage": 391,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "20. Fenomeni magnetici fondamentali",
+      "page": 392,
+      "label": "370",
+      "endPage": 443,
+      "children": [
+        {
+          "title": "I magneti e le linee del campo magnetico",
+          "label": "370",
+          "page": 392,
+          "endPage": 395,
+          "kind": "topic"
+        },
+        {
+          "title": "Le interazioni magnete-corrente e corrente-corrente",
+          "label": "374",
+          "page": 396,
+          "endPage": 399,
+          "kind": "topic"
+        },
+        {
+          "title": "Il campo magnetico",
+          "label": "378",
+          "page": 400,
+          "endPage": 406,
+          "kind": "topic"
+        },
+        {
+          "title": "La forza magnetica su una corrente e su una particella carica",
+          "label": "385",
+          "page": 407,
+          "endPage": 410,
+          "kind": "topic"
+        },
+        {
+          "title": "Il moto di una carica in un campo magnetico uniforme",
+          "label": "389",
+          "page": 411,
+          "endPage": 415,
+          "kind": "topic"
+        },
+        {
+          "title": "Alcune applicazioni della forza magnetica",
+          "label": "394",
+          "page": 416,
+          "endPage": 420,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "399",
+          "page": 421,
+          "endPage": 424,
+          "kind": "topic"
+        },
+        {
+          "title": "Physics Highlights: Magnetic field",
+          "label": "P15",
+          "page": 425,
+          "endPage": 426,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "403",
+          "page": 427,
+          "endPage": 428,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "405",
+          "page": 429,
+          "endPage": 439,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "416",
+          "page": 440,
+          "endPage": 442,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "419",
+          "page": 443,
+          "endPage": 443,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "21. Il magnetismo nel vuoto e nella materia",
+      "page": 444,
+      "label": "420",
+      "endPage": 492,
+      "children": [
+        {
+          "title": "Il flusso del campo magnetico",
+          "label": "420",
+          "page": 444,
+          "endPage": 447,
+          "kind": "topic"
+        },
+        {
+          "title": "La circuitazione del campo magnetico",
+          "label": "424",
+          "page": 448,
+          "endPage": 449,
+          "kind": "topic"
+        },
+        {
+          "title": "Campi magnetici con simmetrie particolari",
+          "label": "426",
+          "page": 450,
+          "endPage": 455,
+          "kind": "topic"
+        },
+        {
+          "title": "Il momento delle forze magnetiche su una spira",
+          "label": "432",
+          "page": 456,
+          "endPage": 458,
+          "kind": "topic"
+        },
+        {
+          "title": "Il motore elettrico e altri dispositivi azionati da forze magnetiche",
+          "label": "435",
+          "page": 459,
+          "endPage": 461,
+          "kind": "topic"
+        },
+        {
+          "title": "Le proprietà magnetiche dei materiali",
+          "label": "438",
+          "page": 462,
+          "endPage": 465,
+          "kind": "topic"
+        },
+        {
+          "title": "I materiali ferromagnetici",
+          "label": "442",
+          "page": 466,
+          "endPage": 469,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso le equazioni di Maxwell",
+          "label": "446",
+          "page": 470,
+          "endPage": 470,
+          "kind": "topic"
+        },
+        {
+          "title": "Le formule",
+          "label": "447",
+          "page": 471,
+          "endPage": 472,
+          "kind": "topic"
+        },
+        {
+          "title": "Test",
+          "label": "449",
+          "page": 473,
+          "endPage": 474,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di paragrafo",
+          "label": "451",
+          "page": 475,
+          "endPage": 480,
+          "kind": "topic"
+        },
+        {
+          "title": "Problemi di riepilogo",
+          "label": "457",
+          "page": 481,
+          "endPage": 481,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per la verifica?",
+          "label": "458",
+          "page": 482,
+          "endPage": 482,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: quesiti",
+          "label": "459",
+          "page": 483,
+          "endPage": 484,
+          "kind": "topic"
+        },
+        {
+          "title": "Verso l’esame: problemi",
+          "label": "461",
+          "page": 485,
+          "endPage": 490,
+          "kind": "topic"
+        },
+        {
+          "title": "Sei pronto per l’esame?",
+          "label": "467",
+          "page": 491,
+          "endPage": 492,
+          "kind": "topic"
+        }
+      ],
+      "kind": "chapter"
+    },
+    {
+      "title": "Indice analitico",
+      "page": 493,
+      "label": "469",
+      "endPage": 494,
+      "kind": "appendix"
+    }
+  ],
+  "candidates": []
+}

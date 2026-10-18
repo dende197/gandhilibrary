@@ -35,6 +35,14 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
  assert.equal(previewDoc.getPreview(16).url,'https://example.test/app/prepared/book/preview-16.webp');
  assert.equal(createdWorkers,1,'Preview-only reading starts no additional PDF worker');
  await previewTask.destroy();
+ const atlas={version:1,pages:16,sections:fixtures,previews:Array.from({length:16},()=>({width:500,height:700})),
+  turnSheets:[{url:'turn-00001.webp',width:1024,height:352}],turnTiles:Array.from({length:16},(_,i)=>[0,(i%8)*128,Math.floor(i/8)*176,125,175])};
+ context.fetch=async()=>({ok:true,json:async()=>atlas});
+ const atlasTask=context.preparedBookTask('prepared/book/manifest.json'),atlasDoc=await atlasTask.promise;
+ assert.equal(atlasDoc.getPreview(1).url,null,'Sheet-only books do not request missing individual images');
+ assert.equal(createdWorkers,1);await atlasTask.destroy();
+ atlas.turnTiles[0]=[0,1000,0,128,176];
+ await assert.rejects(context.preparedBookTask('bad-sheet.json').promise,/Anteprime di scorrimento non valide/);
  context.fetch=async()=>({ok:true,json:async()=>({version:1,pages:100,sections:fixtures})});
  await assert.rejects(context.preparedBookTask('bad.json').promise,/Pagine mancanti/);
  console.log('Prepared books: lazy downloads, shared sections, pinned pages, eviction, reopening and close passed');

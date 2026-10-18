@@ -1,4 +1,4 @@
-const V = 'scaffale-v22';
+const V = 'scaffale-v23';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable.png',
