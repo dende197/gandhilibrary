@@ -337,12 +337,12 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 }
 @media(prefers-color-scheme:dark){
   :root{
-    --bg:#08080a;--bg-elev:#1c1c20;--paper:#08080a;
+    --bg:#08080a;--bg-elev:#08080a;--paper:#08080a;
     --ink:#f5f5f7;--ink-2:#c0c0c7;--ink-3:#a4a4ae;
-    --accent:#b9d8ff;--hair:rgba(255,255,255,.15);--fill:rgba(210,210,225,.10);
-    --bar:rgba(30,30,35,.94);--glass:rgba(30,30,35,.84);
+    --accent:#b9d8ff;--hair:rgba(255,255,255,.15);--fill:#08080a;
+    --bar:#08080a;--glass:#08080a;
     --glass-edge:rgba(255,255,255,.22);--glass-shade:rgba(0,0,0,.28);
-    --glass-light:rgba(235,235,255,.08);--gold:#d7bd87;
+    --glass-light:transparent;--gold:#d7bd87;
     --shadow:0 2px 4px rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.32);
     --glass-shadow:inset 0 1px 0 var(--glass-edge),inset 0 -1px 0 var(--glass-shade),0 4px 16px rgba(0,0,0,.18);
   }
@@ -449,11 +449,16 @@ body{font-family:var(--ui-font)}
   .cover::after{display:none}
 }
 
-/* Neutral black PWA appearance: no green tint in the dark surfaces. */
+/* One continuous black surface in dark mode, including floating controls. */
 @media(prefers-color-scheme:dark){
-  #library{background:radial-gradient(ellipse at 0 0,rgba(200,200,220,.045),transparent 55%),var(--bg)}
-  .btn-primary{background:linear-gradient(150deg,#34343d,#24242b);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 5px 12px rgba(0,0,0,.2)}
-  .toast{background:#29292f}
+  #library,#library .lib-head,#library .lib-head.is-stuck,#r-top,
+  .reader-status,.btn-round,.seg,.seg-btn.is-on,.btn-primary,
+  .ink-bar,.pop,.sheet-card:not(.action-sheet),.as-group,.as-cancel,
+  .focus-exit,.panel,.toast{
+    background:var(--bg);
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+  #library .lib-head,#library .lib-head.is-stuck,#r-top{box-shadow:none}
   .scrim{background:rgba(0,0,0,.4)}
   .sheet{background:rgba(0,0,0,.46)}
 }
