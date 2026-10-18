@@ -164,7 +164,7 @@ def prepare(root, output, section_pages=8, only=None, max_mib=950):
         if not catalog:
             raise ValueError('Nessun libro corrispondente')
     output.mkdir(parents=True)
-    for name in ['index.html', 'app.js', 'style.css', 'book-storage.js', 'prepared-book.js',
+    for name in ['index.html', 'app.js', 'style.css', 'ipod.css', 'ipod.js', 'book-storage.js', 'prepared-book.js',
                  'book-navigation.js', 'sw.js', 'manifest.webmanifest', '.nojekyll',
                  'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon-maskable.png']:
         if (root / name).exists():
