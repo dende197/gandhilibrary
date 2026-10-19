@@ -1,9 +1,9 @@
 /* ==========================================================================
-   iPod Classic — Cover Flow Controller for Scaffale
-   - Easter egg activated by long-pressing (1.2s) or triple-tapping "Scaffale"
-   - Replicates authentic Apple iPod Classic OS and Cover Flow
-   - Synthetic Web Audio mechanical click sound
-   - Full keyboard, touch, mouse wheel and circular scrub support
+   Fullscreen iPod OS & Cover Flow Controller for Scaffale
+   - Fullscreen authentic iPod OS interface without device frame or wheel
+   - Classic metallic status bar with battery and play icon
+   - Split-screen menu with Apple blue highlight and artwork preview
+   - 3D Cover Flow with gestures, trackpad/wheel, keyboard, and sound
    ========================================================================== */
 
 (function () {
@@ -14,15 +14,15 @@
   let inCoverflow = false;
   let menuIdx = 0;
   const menuItems = [
-    { id: 'scaffale', label: 'Scaffale' },
-    { id: 'pdf', label: 'File PDF' },
-    { id: 'exit', label: 'Chiudi iPod' }
+    { id: 'scaffale', title: 'Scaffale', sub: '12 libri inclusi' },
+    { id: 'pdf', title: 'File PDF', sub: 'Documenti personali' },
+    { id: 'exit', title: 'Chiudi iPod', sub: 'Torna alla libreria classica' }
   ];
   let coverItems = [];
   let cfIdx = 0;
   let currentMode = 'scaffale'; // 'scaffale' | 'pdf'
 
-  /* ─── Synthetic iPod Click Audio (Web Audio API) ─── */
+  /* ─── Web Audio API Mechanical Click Feedback ─── */
   let audioCtx = null;
   function getAudioContext() {
     if (!audioCtx) {
@@ -35,7 +35,7 @@
     return audioCtx;
   }
 
-  function playClickSound() {
+  function playTickSound() {
     try {
       const ctx = getAudioContext();
       if (!ctx) return;
@@ -43,16 +43,15 @@
       const gain = ctx.createGain();
       const filter = ctx.createBiquadFilter();
 
-      // Sharp, muffled high-frequency click (~2.2kHz pulse decaying in 4ms)
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(2200, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.005);
+      osc.frequency.exponentialRampToValueAtTime(350, ctx.currentTime + 0.005);
 
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1800, ctx.currentTime);
+      filter.frequency.setValueAtTime(1900, ctx.currentTime);
       filter.Q.setValueAtTime(3, ctx.currentTime);
 
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.setValueAtTime(0.07, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.006);
 
       osc.connect(filter);
@@ -66,71 +65,70 @@
 
   function hapticTick() {
     if (navigator.vibrate) {
-      try { navigator.vibrate(8); } catch (_) {}
+      try { navigator.vibrate(6); } catch (_) {}
     }
   }
 
-  /* ─── DOM Construction ─── */
+  /* ─── Build Fullscreen iPod DOM ─── */
   function buildDOM() {
     if (document.getElementById('ipod-overlay')) return;
 
     const overlay = document.createElement('div');
     overlay.id = 'ipod-overlay';
     overlay.innerHTML = `
-      <div class="ipod-exit-bar">
-        <span class="ipod-badge">iPod Classic · Scaffale Edition</span>
-        <button class="ipod-close-btn" id="ipod-close-btn" aria-label="Chiudi iPod">
-          <span>Chiudi</span> &times;
-        </button>
+      <!-- Classic iPod OS Metallic Status Bar -->
+      <div class="ipod-os-statusbar">
+        <div class="ipod-os-left">
+          <button class="ipod-back-btn" id="ipod-back-btn">
+            <span>‹ Menu</span>
+          </button>
+          <span class="ipod-play-sym" id="ipod-play-sym">▶</span>
+        </div>
+        <div class="ipod-os-title" id="ipod-os-title">Scaffale</div>
+        <div class="ipod-os-right">
+          <div class="ipod-os-battery" title="Batteria">
+            <span class="ipod-os-battery-fill"></span>
+          </div>
+          <button class="ipod-os-close" id="ipod-os-close" aria-label="Chiudi iPod">
+            Chiudi &times;
+          </button>
+        </div>
       </div>
 
-      <div class="ipod-body" id="ipod-body">
-        <!-- LCD Display -->
-        <div class="ipod-screen">
-          <div class="ipod-status">
-            <div class="ipod-status-left">
-              <span class="ipod-play-icon" id="ipod-play-icon">▶</span>
-              <span class="ipod-status-title" id="ipod-screen-title">Scaffale</span>
-            </div>
-            <div class="ipod-battery">
-              <div class="ipod-battery-icon">
-                <span class="ipod-battery-fill"></span>
-              </div>
-            </div>
+      <!-- Screen 1: Split Menu View -->
+      <div class="ipod-split-view" id="ipod-split-view">
+        <div class="ipod-list-pane">
+          <div class="ipod-menu-heading">Menu Principale</div>
+          <div id="ipod-rows-container"></div>
+        </div>
+        <div class="ipod-preview-pane">
+          <div class="ipod-preview-box">
+            <div class="ipod-preview-card" id="ipod-preview-card"></div>
+            <div class="ipod-preview-reflection" id="ipod-preview-reflection"></div>
           </div>
+        </div>
+      </div>
 
-          <!-- Split Menu View -->
-          <div class="ipod-menu-view" id="ipod-menu-view">
-            <div class="ipod-menu-list" id="ipod-menu-list"></div>
-            <div class="ipod-menu-preview" id="ipod-menu-preview">
-              <div class="ipod-menu-preview-cover" id="ipod-menu-preview-cover"></div>
-            </div>
-          </div>
-
-          <!-- Cover Flow View -->
-          <div class="ipod-coverflow-view" id="ipod-coverflow-view">
-            <div class="coverflow-stage" id="coverflow-stage">
-              <div class="coverflow-track" id="coverflow-track"></div>
-              <div class="cf-empty-msg" id="cf-empty-msg">
-                <h3>Nessun PDF personale</h3>
-                <p>Aggiungi PDF dalla schermata principale di Scaffale.</p>
-                <button class="cf-empty-btn" id="cf-add-pdf-btn">Aggiungi PDF</button>
-              </div>
-            </div>
-            <div class="coverflow-info">
-              <div class="coverflow-title" id="cf-title">Caricamento…</div>
-              <div class="coverflow-meta" id="cf-meta"></div>
-            </div>
+      <!-- Screen 2: Fullscreen Cover Flow View -->
+      <div class="ipod-flow-view" id="ipod-flow-view">
+        <div class="ipod-flow-stage" id="ipod-flow-stage">
+          <div class="ipod-flow-track" id="ipod-flow-track"></div>
+          <div class="ipod-empty-state" id="ipod-empty-state">
+            <h3>Nessun PDF personale</h3>
+            <p>Carica documenti PDF per sfogliarli in Cover Flow.</p>
+            <button class="ipod-open-pill" id="ipod-add-pdf-btn">Aggiungi PDF</button>
           </div>
         </div>
 
-        <!-- Apple Click Wheel -->
-        <div class="ipod-wheel" id="ipod-wheel">
-          <div class="wheel-btn top" id="wb-menu">MENU</div>
-          <div class="wheel-btn right" id="wb-next">▶▶|</div>
-          <div class="wheel-btn bottom" id="wb-play">▶||</div>
-          <div class="wheel-btn left" id="wb-prev">|◀◀</div>
-          <div class="ipod-wheel-center" id="ipod-select"></div>
+        <div class="ipod-flow-bottom">
+          <div class="ipod-book-title" id="ipod-book-title">Titolo libro</div>
+          <div class="ipod-book-meta" id="ipod-book-meta">
+            <span class="ipod-book-badge" id="ipod-book-subject">Materia</span>
+            <span id="ipod-book-detail">· 1 di 12</span>
+          </div>
+          <button class="ipod-open-pill" id="ipod-open-pill">
+            <span>Apri libro</span> ↗
+          </button>
         </div>
       </div>
     `;
@@ -142,17 +140,20 @@
   /* ─── Event Binding ─── */
   function bindEvents() {
     const overlay = document.getElementById('ipod-overlay');
-    const closeBtn = document.getElementById('ipod-close-btn');
-    const wheel = document.getElementById('ipod-wheel');
-    const select = document.getElementById('ipod-select');
-    const stage = document.getElementById('coverflow-stage');
-    const addPdfBtn = document.getElementById('cf-add-pdf-btn');
+    const closeBtn = document.getElementById('ipod-os-close');
+    const backBtn = document.getElementById('ipod-back-btn');
+    const openBtn = document.getElementById('ipod-open-pill');
+    const stage = document.getElementById('ipod-flow-stage');
+    const addPdfBtn = document.getElementById('ipod-add-pdf-btn');
 
-    // Close actions
     closeBtn.onclick = deactivate;
-    overlay.onclick = e => {
-      if (e.target === overlay) deactivate();
+    backBtn.onclick = () => {
+      playTickSound();
+      hapticTick();
+      goToMenu();
     };
+
+    openBtn.onclick = openCurrentBook;
 
     if (addPdfBtn) {
       addPdfBtn.onclick = () => {
@@ -162,237 +163,192 @@
       };
     }
 
-    // Wheel Quadrant Click Buttons
-    document.getElementById('wb-menu').onclick = e => {
-      e.stopPropagation();
-      playClickSound();
-      hapticTick();
-      goBack();
-    };
-    document.getElementById('wb-next').onclick = e => {
-      e.stopPropagation();
-      playClickSound();
-      hapticTick();
-      navigate(1);
-    };
-    document.getElementById('wb-prev').onclick = e => {
-      e.stopPropagation();
-      playClickSound();
-      hapticTick();
-      navigate(-1);
-    };
-    document.getElementById('wb-play').onclick = e => {
-      e.stopPropagation();
-      playClickSound();
-      hapticTick();
-      if (inCoverflow) selectAction();
-    };
+    // Touch & Mouse Drag on 3D Stage
+    let isDragging = false;
+    let startX = 0;
+    let accumX = 0;
 
-    // Center Select Button
-    select.onclick = e => {
-      e.stopPropagation();
-      playClickSound();
-      hapticTick();
-      selectAction();
-    };
-
-    // Circular Touch & Mouse Wheel Scrubbing
-    let tracking = false;
-    let wheelAngleAccum = 0;
-    let lastAngle = null;
-
-    function getAngle(clientX, clientY) {
-      const rect = wheel.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
-    }
-
-    function onWheelStart(e) {
-      if (e.target === select || select.contains(e.target)) return;
-      tracking = true;
-      const pt = e.touches ? e.touches[0] : e;
-      lastAngle = getAngle(pt.clientX, pt.clientY);
-      wheelAngleAccum = 0;
+    function onPointerDown(e) {
+      if (e.target.closest('button')) return;
+      isDragging = true;
+      startX = e.clientX || (e.touches && e.touches[0].clientX) || 0;
+      accumX = 0;
       getAudioContext();
     }
 
-    function onWheelMove(e) {
-      if (!tracking) return;
-      const pt = e.touches ? e.touches[0] : e;
-      const angle = getAngle(pt.clientX, pt.clientY);
+    function onPointerMove(e) {
+      if (!isDragging) return;
+      const currentX = e.clientX || (e.touches && e.touches[0].clientX) || 0;
+      const deltaX = currentX - startX;
+      startX = currentX;
+      accumX += deltaX;
 
-      if (lastAngle !== null) {
-        let diff = angle - lastAngle;
-        if (diff > 180) diff -= 360;
-        if (diff < -180) diff += 360;
-
-        wheelAngleAccum += diff;
-        const stepThreshold = 26; // Degrees per item step
-
-        if (Math.abs(wheelAngleAccum) >= stepThreshold) {
-          const dir = wheelAngleAccum > 0 ? 1 : -1;
-          navigate(dir);
-          playClickSound();
-          hapticTick();
-          wheelAngleAccum = 0;
-        }
+      const threshold = 35;
+      if (Math.abs(accumX) >= threshold) {
+        const step = accumX > 0 ? -1 : 1;
+        navigate(step);
+        playTickSound();
+        hapticTick();
+        accumX = 0;
       }
-      lastAngle = angle;
     }
 
-    function onWheelEnd() {
-      tracking = false;
-      lastAngle = null;
-      wheelAngleAccum = 0;
+    function onPointerUp() {
+      isDragging = false;
+      accumX = 0;
     }
 
-    wheel.addEventListener('mousedown', onWheelStart);
-    wheel.addEventListener('touchstart', onWheelStart, { passive: true });
-    window.addEventListener('mousemove', onWheelMove);
-    window.addEventListener('touchmove', onWheelMove, { passive: true });
-    window.addEventListener('mouseup', onWheelEnd);
-    window.addEventListener('touchend', onWheelEnd, { passive: true });
+    stage.addEventListener('mousedown', onPointerDown);
+    stage.addEventListener('touchstart', onPointerDown, { passive: true });
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('touchmove', onPointerMove, { passive: true });
+    window.addEventListener('mouseup', onPointerUp);
+    window.addEventListener('touchend', onPointerUp, { passive: true });
 
-    // Mouse scroll wheel on iPod body
-    document.getElementById('ipod-body').addEventListener('wheel', e => {
+    // Trackpad / Mouse Wheel Scroll
+    overlay.addEventListener('wheel', e => {
+      if (!inCoverflow) return;
       e.preventDefault();
-      const dir = e.deltaY > 0 ? 1 : -1;
-      navigate(dir);
-      playClickSound();
-      hapticTick();
-    }, { passive: false });
-
-    // Touch Swipe directly on the Cover Flow Stage
-    let stageStartX = null;
-    stage.addEventListener('touchstart', e => {
-      stageStartX = e.touches[0].clientX;
-    }, { passive: true });
-
-    stage.addEventListener('touchend', e => {
-      if (stageStartX === null) return;
-      const dx = e.changedTouches[0].clientX - stageStartX;
-      stageStartX = null;
-      if (Math.abs(dx) > 30) {
-        navigate(dx > 0 ? -1 : 1);
-        playClickSound();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(delta) > 12) {
+        navigate(delta > 0 ? 1 : -1);
+        playTickSound();
         hapticTick();
       }
-    }, { passive: true });
+    }, { passive: false });
 
     // Keyboard support
     window.addEventListener('keydown', e => {
       if (!active) return;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        navigate(1);
-        playClickSound();
-        hapticTick();
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        navigate(-1);
-        playClickSound();
-        hapticTick();
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        playClickSound();
-        hapticTick();
-        selectAction();
-      } else if (e.key === 'Escape' || e.key === 'Backspace') {
-        e.preventDefault();
-        playClickSound();
-        hapticTick();
-        goBack();
+      if (e.key === 'Escape') {
+        if (inCoverflow) goToMenu();
+        else deactivate();
+        playTickSound();
+      } else if (!inCoverflow) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          menuIdx = Math.min(menuItems.length - 1, menuIdx + 1);
+          renderMenu();
+          playTickSound();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          menuIdx = Math.max(0, menuIdx - 1);
+          renderMenu();
+          playTickSound();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          selectMenuItem(menuIdx);
+        }
+      } else {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          navigate(1);
+          playTickSound();
+          hapticTick();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          navigate(-1);
+          playTickSound();
+          hapticTick();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          openCurrentBook();
+        }
       }
     });
   }
 
-  /* ─── Navigation Logic ─── */
-  function navigate(dir) {
-    if (!inCoverflow) {
-      menuIdx = Math.max(0, Math.min(menuItems.length - 1, menuIdx + dir));
-      renderMenu();
-    } else {
-      if (!coverItems.length) return;
-      cfIdx = Math.max(0, Math.min(coverItems.length - 1, cfIdx + dir));
-      renderCoverflow();
-    }
+  /* ─── Menu Navigation ─── */
+  function renderMenu() {
+    const container = document.getElementById('ipod-rows-container');
+    container.innerHTML = '';
+
+    menuItems.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'ipod-row' + (i === menuIdx ? ' is-selected' : '');
+      row.innerHTML = `
+        <div>
+          <div>${item.title}</div>
+          <div class="ipod-row-sub">${item.sub}</div>
+        </div>
+        <span class="ipod-row-arrow">›</span>
+      `;
+
+      row.onmouseenter = () => {
+        if (menuIdx !== i) {
+          menuIdx = i;
+          renderMenu();
+          playTickSound();
+        }
+      };
+
+      row.onclick = () => {
+        selectMenuItem(i);
+      };
+
+      container.appendChild(row);
+    });
+
+    updatePreview();
   }
 
-  function selectAction() {
-    if (!inCoverflow) {
-      const selected = menuItems[menuIdx];
-      if (selected.id === 'scaffale') {
-        enterCoverflow('scaffale');
-      } else if (selected.id === 'pdf') {
-        enterCoverflow('pdf');
-      } else if (selected.id === 'exit') {
-        deactivate();
-      }
-    } else {
-      const b = coverItems[cfIdx];
-      if (b && typeof openBook === 'function') {
-        deactivate();
-        openBook(b.id);
-      }
-    }
-  }
-
-  function goBack() {
-    if (inCoverflow) {
-      inCoverflow = false;
-      document.getElementById('ipod-coverflow-view').classList.remove('is-active');
-      document.getElementById('ipod-menu-view').classList.remove('is-hidden');
-      document.getElementById('ipod-screen-title').textContent = 'Scaffale';
-      renderMenu();
-    } else {
+  function selectMenuItem(idx) {
+    const item = menuItems[idx];
+    playTickSound();
+    hapticTick();
+    if (item.id === 'scaffale') {
+      enterCoverflow('scaffale');
+    } else if (item.id === 'pdf') {
+      enterCoverflow('pdf');
+    } else if (item.id === 'exit') {
       deactivate();
     }
   }
 
-  /* ─── Menu Rendering ─── */
-  function renderMenu() {
-    const list = document.getElementById('ipod-menu-list');
-    list.innerHTML = '';
-
-    menuItems.forEach((item, i) => {
-      const row = document.createElement('div');
-      row.className = 'ipod-menu-item' + (i === menuIdx ? ' is-selected' : '');
-      row.innerHTML = `
-        <span>${item.label}</span>
-        <span class="menu-arrow">›</span>
-      `;
-      row.onclick = () => {
-        menuIdx = i;
-        renderMenu();
-        playClickSound();
-        setTimeout(selectAction, 150);
-      };
-      list.appendChild(row);
-    });
-
-    // Preview in right pane
-    renderMenuPreview();
-  }
-
-  function renderMenuPreview() {
-    const preview = document.getElementById('ipod-menu-preview-cover');
-    preview.innerHTML = '';
+  function updatePreview() {
+    const card = document.getElementById('ipod-preview-card');
+    const refl = document.getElementById('ipod-preview-reflection');
+    card.innerHTML = '';
+    refl.innerHTML = '';
 
     const booksSource = (typeof includedBooks !== 'undefined' && includedBooks.length)
       ? includedBooks
       : (typeof books !== 'undefined' ? books : []);
 
-    if (booksSource.length) {
-      const firstBook = booksSource[0];
+    const selected = menuItems[menuIdx];
+    let book = null;
+
+    if (selected.id === 'scaffale' && booksSource.length) {
+      book = booksSource[0];
+    } else if (selected.id === 'pdf' && typeof books !== 'undefined' && books.length) {
+      book = books[0];
+    }
+
+    if (book && (book.coverUrl || book.cover)) {
       const img = new Image();
-      img.src = firstBook.coverUrl || (firstBook.cover ? URL.createObjectURL(firstBook.cover instanceof ArrayBuffer ? new Blob([firstBook.cover], {type:'image/jpeg'}) : firstBook.cover) : '');
-      img.alt = firstBook.title || 'Cover';
-      preview.appendChild(img);
+      img.src = book.coverUrl || (book.cover ? URL.createObjectURL(book.cover instanceof ArrayBuffer ? new Blob([book.cover], { type: 'image/jpeg' }) : book.cover) : '');
+      img.alt = book.title;
+      card.appendChild(img);
+      refl.appendChild(img.cloneNode(true));
+    } else {
+      const fb = document.createElement('div');
+      fb.className = 'ipod-cover-fallback';
+      fb.innerHTML = `<div>${selected.title}</div><span>Cover Flow</span>`;
+      card.appendChild(fb);
+      refl.appendChild(fb.cloneNode(true));
     }
   }
 
-  /* ─── Cover Flow Rendering ─── */
+  function goToMenu() {
+    inCoverflow = false;
+    document.getElementById('ipod-flow-view').classList.remove('is-active');
+    document.getElementById('ipod-split-view').classList.remove('is-hidden');
+    document.getElementById('ipod-back-btn').classList.remove('is-visible');
+    document.getElementById('ipod-os-title').textContent = 'Scaffale';
+    renderMenu();
+  }
+
+  /* ─── Cover Flow View ─── */
   function enterCoverflow(mode) {
     currentMode = mode;
     inCoverflow = true;
@@ -404,40 +360,43 @@
     coverItems = source.slice();
     cfIdx = 0;
 
-    document.getElementById('ipod-menu-view').classList.add('is-hidden');
-    document.getElementById('ipod-coverflow-view').classList.add('is-active');
-    document.getElementById('ipod-screen-title').textContent = mode === 'scaffale' ? 'Libri Inclusi' : 'I Tuoi PDF';
+    document.getElementById('ipod-split-view').classList.add('is-hidden');
+    document.getElementById('ipod-flow-view').classList.add('is-active');
+    document.getElementById('ipod-back-btn').classList.add('is-visible');
+    document.getElementById('ipod-os-title').textContent = mode === 'scaffale' ? 'Scaffale' : 'File PDF';
 
-    const track = document.getElementById('coverflow-track');
-    const emptyMsg = document.getElementById('cf-empty-msg');
+    const track = document.getElementById('ipod-flow-track');
+    const emptyState = document.getElementById('ipod-empty-state');
+    const openBtn = document.getElementById('ipod-open-pill');
 
     if (!coverItems.length) {
       track.style.display = 'none';
-      emptyMsg.classList.add('is-on');
-      document.getElementById('cf-title').textContent = 'Nessun PDF';
-      document.getElementById('cf-meta').innerHTML = '';
+      emptyState.classList.add('is-on');
+      openBtn.style.display = 'none';
+      document.getElementById('ipod-book-title').textContent = 'Nessun file PDF disponibile';
+      document.getElementById('ipod-book-meta').innerHTML = '';
       return;
     }
 
     track.style.display = 'flex';
-    emptyMsg.classList.remove('is-on');
+    emptyState.classList.remove('is-on');
+    openBtn.style.display = 'inline-flex';
 
     buildCoverflowItems();
     renderCoverflow();
   }
 
   function buildCoverflowItems() {
-    const track = document.getElementById('coverflow-track');
+    const track = document.getElementById('ipod-flow-track');
     track.innerHTML = '';
 
     coverItems.forEach((b, i) => {
       const item = document.createElement('div');
-      item.className = 'coverflow-item';
+      item.className = 'ipod-cover-item';
       item.dataset.index = i;
 
-      // Card wrapper
       const card = document.createElement('div');
-      card.className = 'cf-card';
+      card.className = 'ipod-cover-card';
 
       if (b.coverUrl || b.cover) {
         const img = document.createElement('img');
@@ -450,10 +409,10 @@
         img.onerror = () => {
           card.innerHTML = '';
           const fb = document.createElement('div');
-          fb.className = 'cf-fallback';
+          fb.className = 'ipod-cover-fallback';
           fb.innerHTML = `<div>${b.title}</div><span>${b.subject || 'PDF'}</span>`;
           card.appendChild(fb);
-          const refCard = reflection.querySelector('.cf-card');
+          const refCard = reflection.querySelector('.ipod-cover-card');
           if (refCard) {
             refCard.innerHTML = '';
             refCard.appendChild(fb.cloneNode(true));
@@ -462,7 +421,7 @@
         card.appendChild(img);
       } else {
         const fb = document.createElement('div');
-        fb.className = 'cf-fallback';
+        fb.className = 'ipod-cover-fallback';
         fb.innerHTML = `<div>${b.title}</div><span>${b.subject || 'PDF'}</span>`;
         card.appendChild(fb);
       }
@@ -471,7 +430,7 @@
 
       // Mirror reflection below
       const reflection = document.createElement('div');
-      reflection.className = 'cf-reflection';
+      reflection.className = 'ipod-cover-reflection';
       reflection.appendChild(card.cloneNode(true));
       item.appendChild(reflection);
 
@@ -479,11 +438,11 @@
       item.onclick = () => {
         const clickedIdx = parseInt(item.dataset.index, 10);
         if (clickedIdx === cfIdx) {
-          selectAction();
+          openCurrentBook();
         } else {
           cfIdx = clickedIdx;
           renderCoverflow();
-          playClickSound();
+          playTickSound();
           hapticTick();
         }
       };
@@ -493,62 +452,79 @@
   }
 
   function renderCoverflow() {
-    const items = document.querySelectorAll('#coverflow-track .coverflow-item');
+    const items = document.querySelectorAll('#ipod-flow-track .ipod-cover-item');
     const total = coverItems.length;
+
+    const vpWidth = window.innerWidth;
+    const stepX = vpWidth < 600 ? 54 : (vpWidth < 1000 ? 75 : 95);
+    const centerOffset = vpWidth < 600 ? 80 : 130;
 
     items.forEach((item, i) => {
       const offset = i - cfIdx;
-      let tx = 0;
-      let ry = 0;
-      let tz = 0;
-      let scale = 1;
-      let op = 1;
+      let tx = 0, ry = 0, tz = 0, scale = 1, op = 1;
       let zIndex = 100 - Math.abs(offset);
 
       if (offset === 0) {
-        // Center Active Cover
+        // Active Center Cover
+        item.classList.add('is-active-cover');
         tx = 0;
         ry = 0;
-        tz = 35;
-        scale = 1.06;
+        tz = 75;
+        scale = 1.07;
         op = 1;
-        zIndex = 200;
+        zIndex = 300;
       } else if (offset < 0) {
-        // Stack to the Left
-        tx = offset * 36 - 54;
-        ry = 60;
-        tz = -15;
-        scale = 1;
-        op = Math.max(0, 1 + offset * 0.16);
+        // Cascading to the Left
+        item.classList.remove('is-active-cover');
+        tx = offset * stepX - centerOffset;
+        ry = 65;
+        tz = -40;
+        scale = 0.95;
+        op = Math.max(0, 1 + offset * 0.14);
       } else {
-        // Stack to the Right
-        tx = offset * 36 + 54;
-        ry = -60;
-        tz = -15;
-        scale = 1;
-        op = Math.max(0, 1 - offset * 0.16);
+        // Cascading to the Right
+        item.classList.remove('is-active-cover');
+        tx = offset * stepX + centerOffset;
+        ry = -65;
+        tz = -40;
+        scale = 0.95;
+        op = Math.max(0, 1 - offset * 0.14);
       }
 
       item.style.transform = `translateX(${tx}px) rotateY(${ry}deg) translateZ(${tz}px) scale(${scale})`;
-      item.style.opacity = Math.abs(offset) > 5 ? 0 : op;
+      item.style.opacity = Math.abs(offset) > 7 ? 0 : op;
       item.style.zIndex = zIndex;
-      item.style.pointerEvents = Math.abs(offset) > 3 ? 'none' : 'auto';
+      item.style.pointerEvents = Math.abs(offset) > 4 ? 'none' : 'auto';
     });
 
-    // Update info bar below
+    // Update bottom meta
     const current = coverItems[cfIdx];
-    const titleEl = document.getElementById('cf-title');
-    const metaEl = document.getElementById('cf-meta');
+    const titleEl = document.getElementById('ipod-book-title');
+    const subjectEl = document.getElementById('ipod-book-subject');
+    const detailEl = document.getElementById('ipod-book-detail');
 
     if (current) {
       titleEl.textContent = current.title;
-      const pages = current.pages ? `${current.pages} pagine` : '';
-      const subject = current.subject || 'PDF';
-      metaEl.innerHTML = `
-        <span class="coverflow-badge">${subject}</span>
-        ${pages ? `<span>· ${pages}</span>` : ''}
-        <span>· ${cfIdx + 1} di ${total}</span>
-      `;
+      subjectEl.textContent = current.subject || 'PDF';
+      const pages = current.pages ? `${current.pages} pag.` : '';
+      detailEl.textContent = `· ${pages ? `${pages} · ` : ''}${cfIdx + 1} di ${total}`;
+    }
+  }
+
+  function navigate(dir) {
+    if (!coverItems.length) return;
+    const nextIdx = Math.max(0, Math.min(coverItems.length - 1, cfIdx + dir));
+    if (nextIdx !== cfIdx) {
+      cfIdx = nextIdx;
+      renderCoverflow();
+    }
+  }
+
+  function openCurrentBook() {
+    const b = coverItems[cfIdx];
+    if (b && typeof openBook === 'function') {
+      deactivate();
+      openBook(b.id);
     }
   }
 
@@ -559,17 +535,11 @@
     buildDOM();
     getAudioContext();
 
-    menuIdx = 0;
-    inCoverflow = false;
-    document.getElementById('ipod-coverflow-view').classList.remove('is-active');
-    document.getElementById('ipod-menu-view').classList.remove('is-hidden');
-    document.getElementById('ipod-screen-title').textContent = 'Scaffale';
-    renderMenu();
-
+    goToMenu();
     const overlay = document.getElementById('ipod-overlay');
     overlay.classList.add('is-active');
 
-    playClickSound();
+    playTickSound();
     hapticTick();
   }
 
@@ -582,12 +552,12 @@
     }
   }
 
-  /* ─── Discrete Activation Handlers (Easter Egg) ─── */
+  /* ─── Secret Triggers in Scaffale UI ─── */
   function setupActivationTriggers() {
     const title = document.querySelector('.lib-head h1');
     if (!title) return;
 
-    // 1. Long press (1.2s) on "Scaffale" or its book icon
+    // 1. Long-press (1.2s) on "Scaffale" or its icon
     let pressTimer = null;
     let didTrigger = false;
 
@@ -612,14 +582,13 @@
     window.addEventListener('touchend', cancelPress, { passive: true });
     window.addEventListener('touchcancel', cancelPress, { passive: true });
 
-    // 2. Triple-tap (3 clicks within 800ms) on the book icon
+    // 2. Triple-tap on book icon (left 50px)
     let tapCount = 0;
     let tapTimer = null;
 
     title.addEventListener('click', e => {
       if (didTrigger) return;
       const rect = title.getBoundingClientRect();
-      // Near the book icon (left 48px)
       if (e.clientX - rect.left < 50) {
         tapCount++;
         clearTimeout(tapTimer);
@@ -632,22 +601,22 @@
       }
     });
 
-    // 3. Desktop Keyboard Shortcut: Key 'i' (when not typing in an input)
+    // 3. Desktop Keyboard Shortcut: Key 'i' or 'c'
     window.addEventListener('keydown', e => {
       if (active) return;
-      if ((e.key === 'i' || e.key === 'I') && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+      if ((e.key === 'i' || e.key === 'I' || e.key === 'c' || e.key === 'C') &&
+          !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         activate();
       }
     });
   }
 
-  /* ─── Initialization ─── */
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', setupActivationTriggers);
   } else {
     setupActivationTriggers();
   }
 
-  // Global exposure for testing or explicit triggering
+  // Global exposure
   window.iPodMode = { activate, deactivate };
 })();
