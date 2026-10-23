@@ -145,6 +145,18 @@
     "sourceSha256": "f94aa537146da7f1fc56fbf81ef785ffd3ed6c40363bb8a3d7fcf2c65c0642ee"
   },
   {
+    "id": "included-forza-pensiero-2b",
+    "title": "La forza del pensiero 2B",
+    "subject": "Filosofia",
+    "filename": "La forza del pensiero 2B - Dai libertini a Hegel.pdf",
+    "bytes": 12681637,
+    "url": "library/forza-pensiero-2b.pdf",
+    "coverUrl": "library/covers/included-forza-pensiero-2b.jpg",
+    "navigationUrl": "library/navigation/forza-pensiero-2b.json",
+    "sourceSha256": "2d3aa0330b3bd057bf386c6c3ded5b418d3ed152f9288ec778923ff2d3202a29",
+    "sectionPages": 16
+  },
+  {
     "id": "included-forza-pensiero-3a",
     "title": "La forza del pensiero 3A",
     "subject": "Filosofia",
