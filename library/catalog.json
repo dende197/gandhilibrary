@@ -154,7 +154,7 @@
     "coverUrl": "library/covers/included-forza-pensiero-2b.jpg",
     "navigationUrl": "library/navigation/forza-pensiero-2b.json",
     "sourceSha256": "2d3aa0330b3bd057bf386c6c3ded5b418d3ed152f9288ec778923ff2d3202a29",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-forza-pensiero-3a",
@@ -166,7 +166,7 @@
     "coverUrl": "library/covers/included-forza-pensiero-3a.jpg",
     "navigationUrl": "library/navigation/forza-pensiero-3a.json",
     "sourceSha256": "fbe8e393c67b2ecf4703584ee0c616b2f68ec084de0a976c97a7cda92cc4aad4",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-forza-pensiero-3b",
@@ -178,7 +178,7 @@
     "coverUrl": "library/covers/included-forza-pensiero-3b.jpg",
     "navigationUrl": "library/navigation/forza-pensiero-3b.json",
     "sourceSha256": "fdfc02a7b32544cbd4944adc5a74f2fe8ca88d537298ef97e50440436406b054",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-letteratura-2",
@@ -190,7 +190,7 @@
     "coverUrl": "library/covers/included-letteratura-2.jpg",
     "navigationUrl": "library/navigation/letteratura-2.json",
     "sourceSha256": "bce253f0d6c4a2e5417ee10b4ae95cf1699421f50abed4bfd2d19fa5669d79de",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-storia-2",
@@ -202,7 +202,7 @@
     "coverUrl": "library/covers/included-storia-2.jpg",
     "navigationUrl": "library/navigation/storia-2.json",
     "sourceSha256": "2038b5a550695f2ff0544fe8fca572ace6acb8dbd57813b56fa16914a5334289",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-storia-3a",
@@ -214,7 +214,7 @@
     "coverUrl": "library/covers/included-storia-3a.jpg",
     "navigationUrl": "library/navigation/storia-3a.json",
     "sourceSha256": "5357b71cfb51e25d4e3c4a5dce91547980053a4dc67e8da8cafacb211e8091fc",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-storia-3b",
@@ -226,7 +226,7 @@
     "coverUrl": "library/covers/included-storia-3b.jpg",
     "navigationUrl": "library/navigation/storia-3b.json",
     "sourceSha256": "7e0234a813fb91e5acd2da55e06068c6f323c194fc70417f143719881f352cf4",
-    "sectionPages": 16
+    "sectionPages": 32
   },
   {
     "id": "included-itinerario-arte-4",

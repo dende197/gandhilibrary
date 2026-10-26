@@ -153,7 +153,7 @@ def preserve_page_properties(source, target, first, count):
                                  api.pdf_graft_mapped_object(graft, value))
 
 
-def prepare(root, output, section_pages=8, only=None, max_mib=950):
+def prepare(root, output, section_pages=8, only=None, max_mib=980):
     if output.exists():
         raise ValueError('La cartella di destinazione esiste già: scegli una cartella nuova.')
     if output.resolve().is_relative_to(root.resolve()):
@@ -248,6 +248,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--section-pages', type=int, default=8, choices=range(1, 33))
     parser.add_argument('--only', nargs='+', help='IDs del catalogo da includere nel sito di prova')
-    parser.add_argument('--max-mib', type=int, default=950)
+    parser.add_argument('--max-mib', type=int, default=980)
     args = parser.parse_args()
     prepare(args.root, args.output, args.section_pages, args.only, args.max_mib)

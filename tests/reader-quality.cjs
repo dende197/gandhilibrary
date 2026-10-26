@@ -9,7 +9,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({path:process.env.PDFJS_TEST_DIR+'/'+(r.request().url().includes('worker')?'pdf.worker.min.js':'pdf.min.js'),contentType:'application/javascript'}));
   let unblock;const held=new Promise(resolve=>unblock=resolve);
   await page.route('**/turn-*.webp',async r=>{if(!r.request().url().endsWith('turn-00001.webp'))await held;try{await r.continue();}catch{}});
-  await page.goto(process.env.TEST_URL||'http://localhost:8770');await page.waitForFunction(()=>includedBooks.length===12);
+  await page.goto(process.env.TEST_URL||'http://localhost:8770');await page.waitForFunction(()=>includedBooks.length===13);
   await page.evaluate(async()=>{await DB.put('bookMeta',{id:'included-matematica-blu-5',included:true,page:64});await openBook('included-matematica-blu-5');});
   const start=Date.now();await page.waitForFunction(()=>SLOTS[0].detail?.width>0 && detailCoversViewport(SLOTS[0]),null,{timeout:15000});
   const settled=await page.evaluate(()=>({page:SLOTS[0].page,previewWidth:SLOTS[0].canvas.width,detailWidth:SLOTS[0].detail.width,displayWidth:SLOTS[0].detail.getBoundingClientRect().width,region:{x:SLOTS[0].detailRegion.x,y:SLOTS[0].detailRegion.y},jobs:PageStore.snapshot()}));

@@ -6,7 +6,7 @@ const flatten=items=>items.flatMap(c=>[c,...flatten(c.children||[])]);
 const expected={
  'itinerario-arte-4':[334,2,8],
  'chimica-organica':[391,0,9], 'amaldi-2':[495,0,10], 'amaldi-3':[507,1,8], 'performer-2':[651,0,6],
- 'forza-pensiero-3a':[724,6,24], 'forza-pensiero-3b':[684,10,29],
+ 'forza-pensiero-2b':[580,4,17], 'forza-pensiero-3a':[724,6,24], 'forza-pensiero-3b':[684,10,29],
  'storia-2':[844,6,18], 'storia-3a':[532,3,10], 'storia-3b':[604,3,10],
 };
 const metas={};
@@ -29,10 +29,11 @@ check('amaldi-3',[['27',35],['P 1',36],['P2',37],['28',38],['117',127],['P3',128
 check('performer-2',[['III',2],['4',10],['80',86],['148',154],['238',244],['292',298],['352',358],['415',421],['TB 44.1',424],['TB44.3',426],['TB45.1',427],['TB105.2',650],['Crediti',651]]);
 assert.equal(flatten(metas['performer-2'].chapters).filter(c=>c.kind==='topic').length,124);
 assert.equal(flatten(metas['performer-2'].chapters).filter(c=>c.kind==='worksheet').length,62);
+check('forza-pensiero-2b',[['Copertina',1],['I',3],['XIV',16],['1',17],['2',18],['274',290],['562',578],['Quarta di copertina',580]]);
 check('forza-pensiero-3a',[['1',19],['55',73],['587',605],['704',722]]);
 check('forza-pensiero-3b',[['1',19],['191',209],['555',573],['663',681],['664',682]]);
 check('storia-2',[['2',20],['152',170],['811',829],['824',842]]);
 check('storia-3a',[['2',18],['430',446],['456',472],['514',530]]);
 check('storia-3b',[['2',16],['246',260],['540',554],['588',602]]);
 assert.equal(flatten(metas['storia-3a'].chapters).find(c=>c.title.startsWith('10.5 ')).page,472,'Correct original index typo: heading starts on 456, not 457');
-console.log('All 12 catalog books: cover assets, printed-page roundtrips, reviewed hierarchies, insert boundaries and edition guards passed');
+console.log('All 13 catalog books: cover assets, printed-page roundtrips, reviewed hierarchies, insert boundaries and edition guards passed');

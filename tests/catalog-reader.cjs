@@ -20,9 +20,9 @@ const specs=[
   const page=await browser.newPage({viewport:process.env.TEST_WEBKIT?{width:390,height:844}:{width:820,height:1180},hasTouch:true,serviceWorkers:'block'}),errors=[],pdfRequests=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\.(pdf|bin)(?:\?|$)/.test(r.url()))pdfRequests.push(r.url());});
   await page.route('https://cdnjs.cloudflare.com/**',r=>r.fulfill({path:process.env.PDFJS_TEST_DIR+'/'+(r.request().url().includes('worker')?'pdf.worker.min.js':'pdf.min.js'),contentType:'application/javascript'}));
-  await page.goto(process.env.TEST_URL||'http://localhost:8769');await page.waitForFunction(()=>includedBooks.length===12);
+  await page.goto(process.env.TEST_URL||'http://localhost:8769');await page.waitForFunction(()=>includedBooks.length===13);
   await page.waitForFunction(()=>document.querySelectorAll('#catalog-grid .card img').length===includedBooks.length);
-  const covers=page.locator('#catalog-grid .card img');assert.equal(await covers.count(),12);
+  const covers=page.locator('#catalog-grid .card img');assert.equal(await covers.count(),13);
   for(const cover of await covers.all()){await cover.scrollIntoViewIfNeeded();await cover.evaluate(img=>img.decode());}
   assert.equal(pdfRequests.length,0,'The home loads covers without opening books');
   await page.screenshot({path:`/tmp/scaffale-all-covers-${name}.png`,fullPage:true,animations:'disabled'});
