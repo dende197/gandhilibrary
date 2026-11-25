@@ -162,31 +162,46 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 }
 
 .note-pages-pop{
-  position:absolute;top:calc(var(--safe-t) + 56px);right:14px;z-index:35;
-  width:min(280px, calc(100vw - 28px));padding:12px;
-  display:none;flex-direction:column;gap:10px;
+  position:absolute;top:calc(var(--safe-t) + 58px);right:14px;z-index:35;
+  width:min(300px, calc(100vw - 28px));padding:14px 16px;border-radius:22px;
+  background:var(--bar);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);
+  border:.5px solid var(--hair);box-shadow:var(--shadow);
+  display:none;flex-direction:column;gap:12px;
 }
 .note-pages-pop.is-on{display:flex}
-.np-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.np-label{font-size:14px;font-weight:600;color:var(--ink)}
-.np-seg{display:inline-flex;gap:2px;padding:2px;background:var(--fill);border-radius:8px}
-.np-seg-btn{padding:4px 12px;border-radius:6px;font-size:13px;font-weight:500;color:var(--ink-2)}
+.np-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.np-label{font-size:15px;font-weight:600;color:var(--ink)}
+.np-seg{display:inline-flex;gap:2px;padding:2px;background:var(--fill);border-radius:9px}
+.np-seg-btn{min-height:32px;padding:4px 14px;border-radius:7px;font-size:14px;font-weight:500;color:var(--ink-2)}
 .np-seg-btn.is-on{background:var(--bg-elev);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
 .np-divider{height:.5px;background:var(--hair)}
-.np-section-label{font-size:12px;font-weight:600;color:var(--ink-2)}
-.np-add-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.np-section-label{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.np-add-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .np-add-btn{
-  padding:7px 6px;border-radius:8px;background:var(--fill);
-  font-size:13px;font-weight:500;color:var(--accent);text-align:center;
+  min-height:44px;padding:8px 6px;border-radius:12px;background:var(--bg-elev);
+  border:.5px solid var(--hair);box-shadow:0 1px 2px rgba(0,0,0,.06);
+  font-size:13.5px;font-weight:500;color:var(--accent);text-align:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
 }
-.np-add-btn:active{transform:scale(.96)}
-.np-list{display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto}
+.np-add-btn::before{
+  content:"";display:block;width:22px;height:26px;border-radius:3px;
+  border:1px solid var(--hair);background:#fffdf8;
+}
+.np-add-btn[data-np-type="lined"]::before{
+  background-image:repeating-linear-gradient(0deg,transparent 0,transparent 4px,rgba(80,130,200,.45) 4px,rgba(80,130,200,.45) 5px);
+}
+.np-add-btn[data-np-type="grid"]::before{
+  background-image:linear-gradient(rgba(80,130,200,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(80,130,200,.35) 1px,transparent 1px);
+  background-size:5px 5px;
+}
+.np-add-btn:active{transform:scale(.95)}
+.np-list{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto}
 .np-list:empty{display:none}
 .np-item{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:5px 8px;border-radius:7px;background:var(--fill);font-size:13px;
+  padding:8px 10px;border-radius:10px;background:var(--fill);font-size:13.5px;font-weight:500;
 }
-.np-del{color:#ff453a;font-size:16px;line-height:1;padding:2px 6px}
+.np-del{color:#ff453a;font-size:18px;line-height:1;min-width:30px;min-height:30px;display:grid;place-items:center;border-radius:8px}
 
 /* ---------- Badge pagina ---------- */
 .page-badge{

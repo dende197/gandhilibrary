@@ -887,7 +887,7 @@ function renderNotePages(pages = computePages(R.page)){
   if (!R.book || !isLocalBook() || !R.book.showNotePages) return;
   for (let i = 0; i < SLOTS.length; i++){
     const bookSlot = SLOTS[i], bookPage = pages[i];
-    if (!bookPage || !bookSlot.wrap.style.display || bookSlot.wrap.style.display === 'none') continue;
+    if (!bookPage || bookSlot.wrap.style.display === 'none') continue;
     const sheets = R.book.notePages?.[String(bookPage)] || [];
     let anchor = bookSlot.wrap;
     for (let j = 0; j < sheets.length; j++){
@@ -934,7 +934,7 @@ async function addNotePage(type){
   R.book.showNotePages = true;
   await DB.put('bookMeta', bookMetadata(R.book));
   renderNotePages();
-  resetView(false);
+  resetView(true);
   updateNotePagesUI();
   toast(`Foglio (${NOTE_LABELS[type] || 'Bianca'}) aggiunto`);
 }
@@ -1820,7 +1820,10 @@ function paintCamera(){
 function resetView(resetZoom=true){
   stopMotion();stopSharpen();pinch=null;
   swipeAnimation?.cancel();swipeOffset=0;$('#zoom-frame').style.transform='';
-  if(resetZoom) R.zoom=1;
+  if(resetZoom){
+    const spreadW=$('#spread').offsetWidth,stageW=$('#stage').clientWidth-32;
+    R.zoom=(NOTE_SLOTS.length && spreadW>stageW && stageW>0)?Math.max(.35,stageW/spreadW):1;
+  }
   camera.x=($('#stage').clientWidth-$('#spread').offsetWidth*R.zoom)/2;
   camera.y=16;
   layoutZoom();scheduleSharpen();

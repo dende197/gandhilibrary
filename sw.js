@@ -1,4 +1,4 @@
-const V = 'scaffale-v34';
+const V = 'scaffale-v35';
 const OFFLINE_PREFIX = 'scaffale-offline-';
 const SHELL = [
   './', './index.html', './style.css', './ipod.css', './app.js', './ipod.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
