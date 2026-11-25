@@ -30,8 +30,120 @@ let books = [], includedBooks = [], sort = 'recent', sheetBook = null;
 let catalogPromise;
 const catalog = () => catalogPromise ||= fetch('library/catalog.json').then(r=>{if(!r.ok)throw new Error('Catalogo non disponibile');return r.json();}).catch(()=>{catalogPromise=null;toast('Catalogo non disponibile: riprova quando sei online');return [];});
 
+/* ---------------- Download offline (singolo libro) ---------------- */
+const OfflineBooks = (() => {
+  const PREFIX = 'scaffale-offline-';
+  const ready = new Set();
+  const active = new Map(); // id -> { controller, pct }
+
+  const keyFor = id => PREFIX + id;
+  async function sync() {
+    if (!('caches' in window)) return;
+    try {
+      const keys = await caches.keys();
+      ready.clear();
+      for (const k of keys) if (k.startsWith(PREFIX)) ready.add(k.slice(PREFIX.length));
+    } catch {}
+  }
+  const has = id => ready.has(id);
+  const progress = id => active.get(id)?.pct ?? null;
+
+  function updateCardUI(id) {
+    const btn = document.querySelector(`.card-offline[data-book-id="${CSS.escape(id)}"]`);
+    if (!btn) return;
+    const pct = progress(id), done = has(id);
+    btn.classList.toggle('is-busy', pct !== null);
+    btn.classList.toggle('is-done', done && pct === null);
+    if (pct !== null) {
+      btn.textContent = `${pct}%`;
+      btn.title = 'Annulla download offline';
+      btn.setAttribute('aria-label', `Download ${pct}%, tocca per annullare`);
+    } else if (done) {
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
+      btn.title = 'Disponibile offline (tocca per gestire)';
+      btn.setAttribute('aria-label', 'Disponibile offline');
+    } else {
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
+      btn.title = 'Scarica per lettura offline';
+      btn.setAttribute('aria-label', 'Scarica offline');
+    }
+  }
+
+  function cancel(id) {
+    const job = active.get(id);
+    if (job) { job.controller.abort(); active.delete(id); updateCardUI(id); }
+  }
+
+  async function remove(id) {
+    cancel(id);
+    ready.delete(id);
+    if ('caches' in window) await caches.delete(keyFor(id));
+    updateCardUI(id);
+    renderGrid();
+    toast('Download offline rimosso');
+  }
+
+  async function download(b) {
+    if (!('caches' in window) || !b.prepared) {
+      toast('Download offline non supportato su questo browser');
+      return;
+    }
+    if (active.has(b.id)) { cancel(b.id); toast('Download annullato'); return; }
+    const controller = new AbortController();
+    active.set(b.id, { controller, pct: 0 });
+    updateCardUI(b.id);
+    toast(`Scarico ${b.title} offline…`);
+    try {
+      await navigator.storage?.persist?.().catch(() => {});
+      const base = new URL(b.prepared, location.href);
+      const res = await fetch(base, { signal: controller.signal });
+      if (!res.ok) throw new Error('Manifest non disponibile');
+      const manifest = await res.clone().json();
+      const urls = [base.href];
+      if (b.coverUrl) urls.push(new URL(b.coverUrl, location.href).href);
+      if (manifest.search) urls.push(new URL(manifest.search, base).href);
+      for (const s of manifest.sections || []) urls.push(new URL(s.url, base).href);
+      for (const t of manifest.turnSheets || []) urls.push(new URL(t.url, base).href);
+
+      const cache = await caches.open(keyFor(b.id));
+      await cache.put(base.href, res);
+      const pendingUrls = urls.slice(1);
+      let doneCount = 1, nextIdx = 0;
+      const worker = async () => {
+        while (nextIdx < pendingUrls.length) {
+          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          const u = pendingUrls[nextIdx++];
+          const r = await fetch(u, { signal: controller.signal });
+          if (!r.ok) throw new Error('Errore download risorsa');
+          await cache.put(u, r);
+          doneCount++;
+          const job = active.get(b.id);
+          if (job) {
+            const pct = Math.min(99, Math.round((doneCount / urls.length) * 100));
+            if (pct !== job.pct) { job.pct = pct; updateCardUI(b.id); }
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, pendingUrls.length) }, worker));
+      active.delete(b.id);
+      ready.add(b.id);
+      updateCardUI(b.id);
+      renderGrid();
+      toast(`${b.title} pronto offline`);
+    } catch (err) {
+      active.delete(b.id);
+      await caches.delete(keyFor(b.id)).catch(() => {});
+      ready.delete(b.id);
+      updateCardUI(b.id);
+      if (!isCancellation(err)) toast(`Errore durante il download di ${b.title}`);
+    }
+  }
+
+  return { sync, has, progress, download, remove, cancel };
+})();
+
 async function loadLibrary(){
-  const [saved, fixed] = await Promise.all([DB.all('bookMeta'),catalog()]);
+  const [saved, fixed] = await Promise.all([DB.all('bookMeta'),catalog(),OfflineBooks.sync()]);
   const progress = new Map(saved.map(b=>[b.id,b]));
   books = saved.filter(b=>!b.included);
   includedBooks = fixed.map(b=>({...progress.get(b.id),...b,included:true}));
@@ -79,9 +191,38 @@ function renderBookGrid(grid, list){
       p.innerHTML = `<i style="width:${pct}%"></i>`;
       cover.appendChild(p);
     }
+    if (b.included && b.prepared && 'caches' in window){
+      const offBtn = document.createElement('button');
+      offBtn.type = 'button';
+      offBtn.className = 'card-offline';
+      offBtn.dataset.bookId = b.id;
+      const offPct = OfflineBooks.progress(b.id), offDone = OfflineBooks.has(b.id);
+      if (offPct !== null) {
+        offBtn.classList.add('is-busy');
+        offBtn.textContent = `${offPct}%`;
+        offBtn.title = 'Annulla download offline';
+        offBtn.setAttribute('aria-label', `Download ${offPct}%, tocca per annullare`);
+      } else if (offDone) {
+        offBtn.classList.add('is-done');
+        offBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
+        offBtn.title = 'Disponibile offline (tocca per gestire)';
+        offBtn.setAttribute('aria-label', 'Disponibile offline');
+      } else {
+        offBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
+        offBtn.title = 'Scarica per lettura offline';
+        offBtn.setAttribute('aria-label', 'Scarica offline');
+      }
+      offBtn.onclick = e => {
+        e.stopPropagation();
+        if (OfflineBooks.has(b.id)) openBookSheet(b);
+        else OfflineBooks.download(b);
+      };
+      cover.appendChild(offBtn);
+    }
     const h = document.createElement('h3'); h.textContent = b.title;
     const sub = document.createElement('p');
-    sub.textContent = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
+    const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
+    sub.textContent = (b.included && OfflineBooks.has(b.id)) ? `${baseSub} · Offline` : baseSub;
     card.append(cover, h, sub);
     card.onclick = () => openBook(b.id);
     card.oncontextmenu = e => { e.preventDefault(); openBookSheet(b); };
@@ -94,12 +235,40 @@ function renderBookGrid(grid, list){
 }
 
 function openBookSheet(b){
-  if(b.included)return;
+  if(b.included && !b.prepared)return;
   sheetBook = b;
-  $('#as-title').textContent = b.title;
+  const mb = b.bytes ? Math.max(1, Math.round(b.bytes / (1024 * 1024))) : null;
+  $('#as-title').textContent = mb && b.included ? `${b.title} (~${mb} MB)` : b.title;
+  const offBtn = $('#as-offline');
+  if (b.included) {
+    offBtn.hidden = false;
+    $('#as-rename').hidden = true;
+    $('#as-delete').hidden = true;
+    if (OfflineBooks.progress(b.id) !== null) {
+      offBtn.textContent = 'Annulla download offline';
+      offBtn.classList.add('as-danger');
+    } else if (OfflineBooks.has(b.id)) {
+      offBtn.textContent = 'Rimuovi download offline';
+      offBtn.classList.add('as-danger');
+    } else {
+      offBtn.textContent = mb ? `Scarica offline (~${mb} MB)` : 'Scarica offline';
+      offBtn.classList.remove('as-danger');
+    }
+  } else {
+    offBtn.hidden = true;
+    $('#as-rename').hidden = false;
+    $('#as-delete').hidden = false;
+  }
   $('#book-sheet').classList.add('is-on');
 }
 $('#as-cancel').onclick = () => $('#book-sheet').classList.remove('is-on');
+$('#as-offline').onclick = async () => {
+  const b = sheetBook; $('#book-sheet').classList.remove('is-on');
+  if (!b) return;
+  if (OfflineBooks.progress(b.id) !== null) { OfflineBooks.cancel(b.id); toast('Download annullato'); }
+  else if (OfflineBooks.has(b.id)) await OfflineBooks.remove(b.id);
+  else OfflineBooks.download(b);
+};
 $('#as-rename').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
   const t = prompt('Nuovo titolo', b.title);
@@ -305,7 +474,7 @@ const PageStore = (()=>{
         const base=bitmap?preview:page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
-        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,1.0,Math.sqrt(2000000/(vp.width*vp.height)));
+        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,1.5,Math.sqrt(2000000/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
@@ -366,6 +535,53 @@ const PageStore = (()=>{
       }
     };
     await Promise.all(previews?[run(),run()]:[run()]);
+    if(previews && !busy()) await prefetchHighRes(dir, version, background);
+  }
+
+  async function prefetchHighRes(dir, version, background){
+    if(!R.doc || document.hidden || readerBusy()) return;
+    R.doc.warmSection?.(adjacentPage(dir, R.page));
+    const steps = (R.spread ? [1, -1] : [1, -1, 2]).map(n => n * (dir < 0 ? -1 : 1));
+    for(const step of steps){
+      if(version !== renderVersion || background !== backgroundVersion || readerBusy() || document.hidden) return;
+      let from = R.page;
+      for(let i = 0; i < Math.abs(step); i++) from = adjacentPage(Math.sign(step), from);
+      const pages = computePages(from), twoUp = pages[1] != null;
+      for(const n of pages.filter(Boolean)){
+        if(version !== renderVersion || background !== backgroundVersion || readerBusy() || document.hidden) return;
+        const k = key(n, twoUp), view = entries.get(k);
+        if(!view || !view.preview || view.upgrading) continue;
+        view.upgrading = true;
+        try{
+          const page = await ensurePDF(view);
+          if(version !== renderVersion || background !== backgroundVersion || readerBusy() || !entries.has(k)) return;
+          const stageWidth = $('#stage').clientWidth;
+          const scale = Math.max(.2, ((stageWidth - 32 - (twoUp ? 18 : 0)) / (twoUp ? 2 : 1)) / page.getViewport({scale:1}).width);
+          const vp = page.getViewport({scale});
+          const density = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(2000000 / (vp.width * vp.height)));
+          const canvas = document.createElement('canvas'); canvas.className = 'canvas';
+          canvas.width = Math.floor(vp.width * density); canvas.height = Math.floor(vp.height * density);
+          canvas.style.width = Math.floor(vp.width) + 'px'; canvas.style.height = Math.floor(vp.height) + 'px';
+          const task = page.render({canvasContext:canvas.getContext('2d',{alpha:false}), viewport:vp, transform:[density,0,0,density,0,0]});
+          task.onContinue = resume => {
+            if(version !== renderVersion || background !== backgroundVersion || readerBusy() || !entries.has(k)) task.cancel();
+            else requestAnimationFrame(() => resume());
+          };
+          await task.promise;
+          if(version !== renderVersion || background !== backgroundVersion || entries.get(k) !== view){
+            canvas.width = 0; canvas.height = 0; return;
+          }
+          const old = view.canvas;
+          view.canvas = canvas; view.density = density; view.preview = false; view.viewport = vp; view.scale = scale;
+          if(!old.isConnected){ old.width = 0; old.height = 0; }
+          trim();
+        }catch(error){
+          if(!isCancellation(error)) console.warn(error);
+        }finally{
+          view.upgrading = false;
+        }
+      }
+    }
   }
 
   function getSync(n,twoUp){

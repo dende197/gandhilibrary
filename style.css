@@ -67,6 +67,19 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   font:600 15px/1.25 ui-serif,"New York",Georgia,serif;color:var(--ink-2);text-align:center}
 .bar-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.12)}
 .bar-progress i{display:block;height:100%;background:var(--accent)}
+.card-offline{
+  position:absolute;top:7px;right:7px;z-index:3;
+  min-width:28px;height:28px;padding:0 6px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  background:rgba(22,22,26,.68);color:#fff;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 6px rgba(0,0,0,.22);transition:transform .15s,background .15s;
+}
+.card-offline svg{width:15px;height:15px;stroke-width:2.1}
+.card-offline:active{transform:scale(.9)}
+.card-offline.is-done{background:rgba(40,167,69,.9)}
+.card-offline.is-busy{background:var(--accent);padding:0 8px}
 .card h3{margin:0;font-size:14px;font-weight:500;line-height:1.3;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card p{margin:0;font-size:12.5px;color:var(--ink-3)}

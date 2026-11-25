@@ -107,6 +107,12 @@ function preparedBookTask(url){
         if(turnImages.has(index))return;
         warming=turnImage(target).catch(()=>{}).finally(()=>{warming=null;});
       },
+      warmSection(n){
+        if(stopped || !Number.isInteger(n) || n<1 || n>manifest.pages)return;
+        const index=manifest.sections.findIndex(s=>n>=s.first && n<s.first+s.count);
+        if(index<0 || records.has(index))return;
+        section(index).then(()=>trim()).catch(()=>{});
+      },
       async getSearchText(){
         if(!manifest.search)return null;
         if(!searchPromise)searchPromise=fetch(new URL(manifest.search,base),{signal:controller.signal}).then(async r=>{
