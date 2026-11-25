@@ -38,13 +38,13 @@ Per GitHub Pages:
 
 Il workflow è manuale. Esegue i test di preparazione e dei moduli, genera il sito e pubblica solo l'output. Non viene avviato semplicemente modificando i file locali. Lasciando Pages in modalità "Deploy from a branch" si ottengono le correzioni del lettore, ma il catalogo continua a usare gli originali.
 
-[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale comprende 13 libri; il peso esatto è riportato in `build-report.json`: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
+[GitHub Pages limita il sito pubblicato a 1 GB e la banda a una soglia indicativa di 100 GB/mese](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Il catalogo locale comprende 15 libri; il peso esatto è riportato in `build-report.json`: rientra nel limite, ma non c'è spazio gratuito illimitato. Per biblioteche più grandi, i file `prepared` possono stare su uno storage HTTP separato con CORS; `prepared` accetta anche un URL HTTPS assoluto. Si deve verificare il piano dello storage prima della pubblicazione. Il frontend e la numerazione non richiedono modifiche.
 
 ## Indice e numeri del libro
 
 Il pulsante **Indice e pagine** apre capitoli e impostazioni di numerazione.
 
-- Vengono usate le etichette `PageLabels` del PDF, inclusi numeri romani, copertine e numerazioni che ricominciano. Tutti i tredici libri del catalogo hanno ora una mappa verificata che integra o corregge queste etichette.
+- Vengono usate le etichette `PageLabels` del PDF, inclusi numeri romani, copertine e numerazioni che ricominciano. Tutti i quindici libri del catalogo hanno ora una mappa verificata che integra o corregge queste etichette.
 - Nel selettore si digita la pagina stampata, ad esempio `25` o `IV`. Per una posizione assoluta si scrive `PDF 25`. Etichette duplicate richiedono la posizione PDF esplicita.
 - **Imposta il numero stampato su questa pagina** salva una corrispondenza manuale continua, utile nei libri senza etichette. La si può annullare per tornare ai metadati PDF. Se la numerazione ricomincia a metà libro, un singolo scarto non basta: usare le etichette native oppure il numero PDF.
 - Si usano prima i segnalibri incorporati. In loro assenza, **Riconosci indice dalle prime pagine** analizza il testo delle prime 24 pagine, cercando titoli e numeri nelle pagine di indice. Nei libri preparati questa analisi avviene sul computer durante la preparazione.
