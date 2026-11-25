@@ -69,6 +69,9 @@
       <button id="btn-ink" class="bar-btn" aria-label="Strumenti Pencil">
         <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/></svg>
       </button>
+      <button id="btn-note-pages" class="bar-btn" aria-label="Fogli appunti" aria-expanded="false" aria-controls="note-pages-pop">
+        <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/></svg>
+      </button>
       <button id="btn-spread" class="bar-btn" aria-label="Doppia pagina">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="7.5" height="14" rx="1.4"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.4"/></svg>
       </button>
@@ -155,6 +158,25 @@
     <button id="ink-pencil-only" class="ink-tool is-on" aria-label="Disegna solo con Pencil">
       <svg viewBox="0 0 24 24"><path d="M5 19l1.5-4.5L17 4a2 2 0 013 3L9.5 17.5 5 19z"/><circle cx="19" cy="19" r="3.2"/></svg>
     </button>
+  </div>
+
+  <!-- popover fogli appunti -->
+  <div id="note-pages-pop" class="pop note-pages-pop" role="dialog" aria-label="Fogli appunti">
+    <div class="np-row">
+      <span class="np-label">Mostra appunti</span>
+      <div class="np-seg" role="group" aria-label="Mostra appunti">
+        <button type="button" id="np-show-no" class="np-seg-btn">No</button>
+        <button type="button" id="np-show-yes" class="np-seg-btn">Sì</button>
+      </div>
+    </div>
+    <div class="np-divider"></div>
+    <div class="np-section-label">Aggiungi foglio accanto alla pagina</div>
+    <div class="np-add-row">
+      <button type="button" class="np-add-btn" data-np-type="lined">Righe</button>
+      <button type="button" class="np-add-btn" data-np-type="grid">Quadretti</button>
+      <button type="button" class="np-add-btn" data-np-type="blank">Bianca</button>
+    </div>
+    <div id="np-list" class="np-list"></div>
   </div>
 
   <!-- popover selezione -->

@@ -104,6 +104,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .bar-btn-wide{font-size:16px}
 .bar-btn:disabled{color:var(--ink-3);opacity:.4}
 .bar-btn.is-on{background:var(--fill);color:var(--ink)}
+.bar-btn.is-locked{color:var(--ink-3);opacity:.5}
+.bar-btn.has-badge{position:relative}
+.bar-btn.has-badge::after{content:"";position:absolute;top:5px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .bar-title{flex:1;text-align:center;font-size:15px;line-height:44px;height:44px;font-weight:600;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;-webkit-user-select:none;user-select:none}
 .bar-group{display:flex;gap:2px}
@@ -131,6 +134,59 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .drawing .mark{pointer-events:none}
 .finger-draw .text-layer{pointer-events:none}
 .erasing .page-wrap{cursor:crosshair}
+
+/* ---------- Fogli appunti affiancati ---------- */
+.note-page-wrap{
+  background:#fffdf8;border:1px solid rgba(0,0,0,.08);
+  touch-action:pan-x pan-y;
+}
+.note-page-wrap.note-type-lined{
+  background-color:#fffdf8;
+  background-image:
+    linear-gradient(90deg, transparent 54px, rgba(220,90,90,.28) 54px, rgba(220,90,90,.28) 55.5px, transparent 55.5px),
+    repeating-linear-gradient(0deg, transparent 0, transparent 27px, rgba(80,130,200,.22) 27px, rgba(80,130,200,.22) 28px);
+  background-position:0 0, 0 24px;
+}
+.note-page-wrap.note-type-grid{
+  background-color:#fffdf8;
+  background-image:
+    linear-gradient(rgba(80,130,200,.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(80,130,200,.18) 1px, transparent 1px);
+  background-size:20px 20px;
+}
+.note-page-wrap.note-type-blank{background:#fffdf8}
+.note-page-tag{
+  position:absolute;top:8px;left:12px;z-index:1;pointer-events:none;
+  font-size:11px;font-weight:600;letter-spacing:.02em;color:rgba(22,22,26,.42);
+  text-transform:uppercase;
+}
+
+.note-pages-pop{
+  position:absolute;top:calc(var(--safe-t) + 56px);right:14px;z-index:35;
+  width:min(280px, calc(100vw - 28px));padding:12px;
+  display:none;flex-direction:column;gap:10px;
+}
+.note-pages-pop.is-on{display:flex}
+.np-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.np-label{font-size:14px;font-weight:600;color:var(--ink)}
+.np-seg{display:inline-flex;gap:2px;padding:2px;background:var(--fill);border-radius:8px}
+.np-seg-btn{padding:4px 12px;border-radius:6px;font-size:13px;font-weight:500;color:var(--ink-2)}
+.np-seg-btn.is-on{background:var(--bg-elev);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.np-divider{height:.5px;background:var(--hair)}
+.np-section-label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.np-add-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.np-add-btn{
+  padding:7px 6px;border-radius:8px;background:var(--fill);
+  font-size:13px;font-weight:500;color:var(--accent);text-align:center;
+}
+.np-add-btn:active{transform:scale(.96)}
+.np-list{display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto}
+.np-list:empty{display:none}
+.np-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 8px;border-radius:7px;background:var(--fill);font-size:13px;
+}
+.np-del{color:#ff453a;font-size:16px;line-height:1;padding:2px 6px}
 
 /* ---------- Badge pagina ---------- */
 .page-badge{

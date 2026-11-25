@@ -313,6 +313,8 @@ const SLOTS = [...document.querySelectorAll('#spread .page-wrap')].map(wrap => (
 
 const R = { book:null, doc:null, page:1, zoom:1, spread:false, marks:[], ink:[], pending:null,
             tool:'testo', color:'giallo', size:1, pencilOnly:true, undo:[] };
+const isOfflineBook = () => !!(R.book?.included && OfflineBooks.has(R.book.id));
+const isLocalBook = () => !!R.book && (!R.book.included || OfflineBooks.has(R.book.id));
 
 /* Keep a small LRU of prepared canvases and text layers. Annotations stay live
    and are redrawn from IndexedDB-backed state whenever a cached page is shown. */
@@ -422,7 +424,7 @@ const PageStore = (()=>{
     // Keep the next pages, rather than evicting them because they were prefetched first.
     const candidates=[...entries].sort((a,b)=>distance(b[1])-distance(a[1]));
     for(const [k,v] of candidates){
-      if(entries.size<=MAX_ENTRIES && pixels()<=MAX_PIXELS) break;
+      if(entries.size<=MAX_ENTRIES && pixels()<=(isOfflineBook()?32000000:MAX_PIXELS)) break;
       if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
       entries.delete(k);disposeText(v);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
       if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage?.cleanup();
@@ -457,11 +459,12 @@ const PageStore = (()=>{
       try{
         await acquire(job);check();
         let page=null,bitmap=null,turnImage=null;
-        if(preview && job.doc.getTurnImage){
+        const offline=isOfflineBook();
+        if(!offline && preview && job.doc.getTurnImage){
           try{turnImage=await job.doc.getTurnImage(n);check();if(turnImage)bitmap=turnImage.image;}
           catch(error){check();}
         }
-        if(preview?.url && !bitmap){
+        if(!offline && preview?.url && !bitmap){
           try{
             const response=await fetch(preview.url,{signal:job.controller.signal});
             if(!response.ok)throw new Error('Anteprima non disponibile');
@@ -474,7 +477,8 @@ const PageStore = (()=>{
         const base=bitmap?preview:page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
-        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,1.5,Math.sqrt(2000000/(vp.width*vp.height)));
+        const maxDpr=offline?3:1.5,maxPx=offline?6000000:2000000;
+        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(maxPx/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
@@ -603,7 +607,7 @@ function releaseBook(){
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
   pending?.destroy().catch(()=>{});doc?.destroy().catch(()=>{});
-  closePanel();hidePops();clearTimeout(searchT);pan=null;pinch=null;swipeAnimation?.cancel();pageTurning=false;
+  closePanel();hidePops();clearNotePages();clearTimeout(searchT);pan=null;pinch=null;swipeAnimation?.cancel();pageTurning=false;
   for(const slot of SLOTS){
     clearDetail(slot);slot.task?.cancel();slot.page=0;slot.view=null;
     slot.canvas.width=0;slot.canvas.height=0;slot.text.replaceChildren();
@@ -711,6 +715,7 @@ async function renderSpread(n, preserve = false, turn = 0){
     while(version===renderVersion && (pan || pinch || live))await new Promise(requestAnimationFrame);
     if(version!==renderVersion)return;
     commits.forEach(commit=>commit?.());
+    renderNotePages(pages);
     readingIdleUntil=performance.now()+180;
     PageStore.trim();
     if(preserve && oldWidth && oldHeight){
@@ -797,6 +802,7 @@ function trySyncSwap(pages, twoUp, dir = 1){
     PageStore.prepareText(view);
   }
   R.page = pages[0];
+  renderNotePages(pages);
   resetView(false);
   updatePageUI(R.page);
   R.book.page = R.page;
@@ -831,8 +837,155 @@ function triggerPageTurn(dir){
   });
 }
 
-function findSlot(page){ return SLOTS.find(s => s.page === page); }
-function findSlotFromNode(node){ return SLOTS.find(s => s.wrap.contains(node)); }
+/* --------- fogli appunti affiancati (solo libri scaricati/locali) --------- */
+let NOTE_SLOTS = [];
+const NOTE_LABELS = { lined: 'Righe', grid: 'Quadretti', blank: 'Bianca' };
+
+function clearNotePages(){
+  for (const ns of NOTE_SLOTS) ns.wrap.remove();
+  NOTE_SLOTS = [];
+}
+
+function updateNotePagesUI(){
+  const btn = $('#btn-note-pages');
+  if (!btn) return;
+  const local = isLocalBook();
+  btn.classList.toggle('is-locked', !local);
+  const currentPages = R.doc ? computePages(R.page).filter(Boolean) : [];
+  const hasNotesHere = currentPages.some(p => (R.book?.notePages?.[String(p)]?.length || 0) > 0);
+  btn.classList.toggle('has-badge', local && hasNotesHere && !R.book?.showNotePages);
+  btn.classList.toggle('is-on', local && !!R.book?.showNotePages && hasNotesHere);
+
+  const show = !!R.book?.showNotePages;
+  $('#np-show-no').classList.toggle('is-on', !show);
+  $('#np-show-yes').classList.toggle('is-on', show);
+
+  const list = $('#np-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const activePage = R.page || 1;
+  const sheets = R.book?.notePages?.[String(activePage)] || [];
+  sheets.forEach((sheet, idx) => {
+    const row = document.createElement('div');
+    row.className = 'np-item';
+    const label = document.createElement('span');
+    label.textContent = `Foglio ${idx + 1} (${NOTE_LABELS[sheet.type] || 'Bianca'})`;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'np-del';
+    del.textContent = '×';
+    del.setAttribute('aria-label', `Elimina foglio ${idx + 1}`);
+    del.onclick = () => deleteNotePage(activePage, sheet.id);
+    row.append(label, del);
+    list.appendChild(row);
+  });
+}
+
+function renderNotePages(pages = computePages(R.page)){
+  clearNotePages();
+  updateNotePagesUI();
+  if (!R.book || !isLocalBook() || !R.book.showNotePages) return;
+  for (let i = 0; i < SLOTS.length; i++){
+    const bookSlot = SLOTS[i], bookPage = pages[i];
+    if (!bookPage || !bookSlot.wrap.style.display || bookSlot.wrap.style.display === 'none') continue;
+    const sheets = R.book.notePages?.[String(bookPage)] || [];
+    let anchor = bookSlot.wrap;
+    for (let j = 0; j < sheets.length; j++){
+      const sheet = sheets[j];
+      const w = parseFloat(bookSlot.wrap.style.width) || 600;
+      const h = parseFloat(bookSlot.wrap.style.height) || 850;
+      const wrap = document.createElement('div');
+      wrap.className = `page-wrap note-page-wrap note-type-${sheet.type || 'blank'}`;
+      wrap.style.width = `${w}px`;
+      wrap.style.height = `${h}px`;
+      const tag = document.createElement('div');
+      tag.className = 'note-page-tag';
+      tag.textContent = `Appunti · pag. ${printedPage(bookPage)}${sheets.length > 1 ? ` (${j + 1})` : ''}`;
+      const ink = document.createElementNS(SVGNS, 'svg');
+      ink.setAttribute('class', 'ink-layer');
+      ink.setAttribute('xmlns', SVGNS);
+      ink.setAttribute('width', w);
+      ink.setAttribute('height', h);
+      ink.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      wrap.append(tag, ink);
+
+      const noteSlot = { wrap, ink, page: `note:${sheet.id}`, isNote: true, text: null, view: null };
+      wrap.addEventListener('pointerdown', e => inkDown(e, noteSlot));
+      wrap.addEventListener('pointermove', e => inkMove(e, noteSlot));
+      wrap.addEventListener('pointerup', inkUp);
+      wrap.addEventListener('pointercancel', inkUp);
+      anchor.insertAdjacentElement('afterend', wrap);
+      anchor = wrap;
+      NOTE_SLOTS.push(noteSlot);
+      drawInkFor(noteSlot);
+    }
+  }
+}
+
+async function addNotePage(type){
+  if (!R.book || !isLocalBook()) {
+    toast('Scarica il libro offline dallo Scaffale per aggiungere fogli appunti');
+    return;
+  }
+  const key = String(R.page);
+  R.book.notePages ||= {};
+  R.book.notePages[key] ||= [];
+  R.book.notePages[key].push({ id: `np_${uid()}`, type });
+  R.book.showNotePages = true;
+  await DB.put('bookMeta', bookMetadata(R.book));
+  renderNotePages();
+  resetView(false);
+  updateNotePagesUI();
+  toast(`Foglio (${NOTE_LABELS[type] || 'Bianca'}) aggiunto`);
+}
+
+async function deleteNotePage(bookPage, sheetId){
+  if (!R.book?.notePages?.[String(bookPage)]) return;
+  const list = R.book.notePages[String(bookPage)].filter(s => s.id !== sheetId);
+  if (list.length) R.book.notePages[String(bookPage)] = list;
+  else delete R.book.notePages[String(bookPage)];
+  const pageKey = `note:${sheetId}`;
+  const toDelete = R.ink.filter(s => s.page === pageKey);
+  R.ink = R.ink.filter(s => s.page !== pageKey);
+  for (const s of toDelete) await DB.del('ink', s.id);
+  await DB.put('bookMeta', bookMetadata(R.book));
+  renderNotePages();
+  resetView(false);
+  updateNotePagesUI();
+}
+
+async function toggleShowNotePages(show){
+  if (!R.book || !isLocalBook()) return;
+  R.book.showNotePages = !!show;
+  await DB.put('bookMeta', bookMetadata(R.book));
+  renderNotePages();
+  resetView(false);
+  updateNotePagesUI();
+}
+
+$('#btn-note-pages').onclick = e => {
+  e.stopPropagation();
+  if (!isLocalBook()) {
+    toast('Scarica il libro offline dallo Scaffale per sbloccare i fogli appunti');
+    return;
+  }
+  const pop = $('#note-pages-pop');
+  const open = !pop.classList.contains('is-on');
+  hidePops();
+  if (open) {
+    updateNotePagesUI();
+    pop.classList.add('is-on');
+    $('#btn-note-pages').setAttribute('aria-expanded', 'true');
+  }
+};
+$('#np-show-no').onclick = () => toggleShowNotePages(false);
+$('#np-show-yes').onclick = () => toggleShowNotePages(true);
+document.querySelectorAll('.np-add-btn').forEach(btn => {
+  btn.onclick = () => { addNotePage(btn.dataset.npType); hidePops(); };
+});
+
+function findSlot(page){ return SLOTS.find(s => s.page === page) || NOTE_SLOTS.find(s => s.page === page); }
+function findSlotFromNode(node){ return SLOTS.find(s => s.wrap.contains(node)) || NOTE_SLOTS.find(s => s.wrap.contains(node)); }
 
 /* --------- evidenziazioni --------- */
 // Consolidate old per-character annotations too, without changing saved data.
@@ -895,7 +1048,7 @@ function placePop(pop, rect){
   pop.style.left = Math.max(8, Math.min(left, st.width - w - 8)) + 'px';
   pop.style.top = top + 'px';
 }
-const hidePops = () => { $('#page-badge').setAttribute('aria-expanded', 'false'); $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); };
+const hidePops = () => { $('#page-badge').setAttribute('aria-expanded', 'false'); $('#btn-note-pages').setAttribute('aria-expanded', 'false'); $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); $('#note-pages-pop').classList.remove('is-on'); };
 
 function onSelectionEnd(){
   const s = selectionRects();
@@ -938,6 +1091,40 @@ function smoothPath(p){
   return d + `L${l[0]} ${l[1]}`;
 }
 
+function vectorPenPath(px, prs, base){
+  if (px.length < 2) return '';
+  const n = px.length;
+  const smoothP = prs.map((p, i) => ((prs[i - 1] ?? p) + 2 * p + (prs[i + 1] ?? p)) / 4);
+  const left = [], right = [];
+  for (let i = 0; i < n; i++){
+    const prev = px[Math.max(0, i - 1)], next = px[Math.min(n - 1, i + 1)];
+    let dx = next[0] - prev[0], dy = next[1] - prev[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    const nx = -dy, ny = dx;
+    const r = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[i] ?? 0.5)) * 0.5);
+    left.push([px[i][0] + nx * r, px[i][1] + ny * r]);
+    right.push([px[i][0] - nx * r, px[i][1] - ny * r]);
+  }
+  const f = v => v.toFixed(2);
+  let d = `M${f(left[0][0])} ${f(left[0][1])}`;
+  for (let i = 1; i < n - 1; i++){
+    const mx = (left[i][0] + left[i + 1][0]) / 2, my = (left[i][1] + left[i + 1][1]) / 2;
+    d += `Q${f(left[i][0])} ${f(left[i][1])} ${f(mx)} ${f(my)}`;
+  }
+  d += `L${f(left[n - 1][0])} ${f(left[n - 1][1])}`;
+  const endR = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[n - 1] ?? 0.5)) * 0.5);
+  d += `A${f(endR)} ${f(endR)} 0 0 1 ${f(right[n - 1][0])} ${f(right[n - 1][1])}`;
+  for (let i = n - 2; i > 0; i--){
+    const mx = (right[i][0] + right[i - 1][0]) / 2, my = (right[i][1] + right[i - 1][1]) / 2;
+    d += `Q${f(right[i][0])} ${f(right[i][1])} ${f(mx)} ${f(my)}`;
+  }
+  d += `L${f(right[0][0])} ${f(right[0][1])}`;
+  const startR = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[0] ?? 0.5)) * 0.5);
+  d += `A${f(startR)} ${f(startR)} 0 0 1 ${f(left[0][0])} ${f(left[0][1])}Z`;
+  return d;
+}
+
 function strokeEls(s, box){
   const px = s.pts.map(([x,y]) => [x*box.width, y*box.height]);
   const base = s.w * box.width;
@@ -950,16 +1137,12 @@ function strokeEls(s, box){
     el.setAttribute('class','hl');
     out.push(el);
   } else {
-    for (let i = 0; i < px.length - 1; i += 3){
-      const seg = px.slice(i, Math.min(i + 5, px.length));
-      if (seg.length < 2) break;
-      const pr = s.pts.slice(i, i + 5).reduce((a,p) => a + (p[2] ?? .5), 0) / seg.length;
-      const el = document.createElementNS(SVGNS,'path');
-      el.setAttribute('d', smoothPath(seg));
-      el.setAttribute('stroke', COLORS[s.color]);
-      el.setAttribute('stroke-width', base * (0.55 + 1.05 * pr));
-      out.push(el);
-    }
+    const prs = s.pts.map(p => p[2] ?? .5);
+    const el = document.createElementNS(SVGNS,'path');
+    el.setAttribute('d', vectorPenPath(px, prs, base));
+    el.setAttribute('fill', COLORS[s.color]);
+    el.setAttribute('stroke', 'none');
+    out.push(el);
   }
   return out;
 }
@@ -989,12 +1172,12 @@ function inkDown(e, slot){
   stopMotion();stopSharpen();
   if (R.tool === 'testo'){
     if (e.pointerType !== 'pen') return;
-    setTool('hl');
+    setTool(slot.isNote ? 'pen' : 'hl');
     $('#ink-bar').classList.add('is-on');
     $('#btn-ink').classList.add('is-on');
   }
   if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
-  if(R.tool==='hl' && slot.view?.textState!=='ready'){
+  if(R.tool==='hl' && !slot.isNote && slot.view?.textState!=='ready'){
     e.preventDefault();toast(slot.view?.textState==='error'?'Testo non disponibile in questa pagina':'Il testo si sta preparando, riprova tra un istante');return;
   }
   if (R.tool === 'erase'){ erasing = e.pointerId; slot.wrap.setPointerCapture?.(e.pointerId); e.preventDefault(); eraseAt(e, slot); return; }
@@ -1002,9 +1185,14 @@ function inkDown(e, slot){
   hidePops();
   const box = slot.wrap.getBoundingClientRect();
   const el = document.createElementNS(SVGNS,'path');
-  el.setAttribute('stroke', COLORS[R.color]);
-  el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width / R.zoom);
-  if (R.tool === 'hl') el.setAttribute('class','hl');
+  if (R.tool === 'hl') {
+    el.setAttribute('stroke', COLORS[R.color]);
+    el.setAttribute('stroke-width', W_HL[R.size] * box.width / R.zoom);
+    el.setAttribute('class','hl');
+  } else {
+    el.setAttribute('fill', COLORS[R.color]);
+    el.setAttribute('stroke', 'none');
+  }
   slot.ink.appendChild(el);
   const preview=document.createElementNS(SVGNS,'g');
   preview.setAttribute('fill',COLORS[R.color]);preview.setAttribute('opacity','.32');preview.setAttribute('stroke','none');
@@ -1053,10 +1241,10 @@ function inkMove(e, slot){
   for (const ev of evts){
     const x = ev.clientX - live.box.left, y = ev.clientY - live.box.top;
     const last = live.px[live.px.length-1];
-    if (last && Math.hypot(x-last[0], y-last[1]) < 1.2) continue;
+    if (last && Math.hypot(x-last[0], y-last[1]) < 0.7) continue;
     live.px.push([x,y]);
     live.pts.push([clamp(x/live.box.width,0,1),clamp(y/live.box.height,0,1),ev.pressure || .5]);
-    if(live.tool==='hl') collectTextHits(slot);
+    if(live.tool==='hl' && !slot.isNote) collectTextHits(slot);
   }
   if(!live.frame) live.frame=requestAnimationFrame(paintInk);
 }
@@ -1077,6 +1265,11 @@ function paintInk(){
       fragment.appendChild(r);
     }
     live.preview.replaceChildren(fragment);
+  }else if(live.tool==='pen'){
+    const svgPts=live.px.map(([x,y])=>[x/R.zoom,y/R.zoom]);
+    const prs=live.pts.map(p=>p[2]??.5);
+    const base=W_PEN[live.size]*live.box.width/R.zoom;
+    live.el.setAttribute('d',vectorPenPath(svgPts,prs,base));
   }else live.el.setAttribute('d',smoothPath(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom])));
 }
 function cancelInk(){
@@ -1669,7 +1862,8 @@ function visibleRegion(slot){
   const right=clamp((bounds.right-rect.left)/R.zoom,0,width),bottom=clamp((bounds.bottom-rect.top)/R.zoom,0,height);
   if(right<=x || bottom<=y)return null;
   // Render screen pixels at native display density, including while zoomed.
-  const density=Math.min((devicePixelRatio||1)*R.zoom,Math.sqrt(6000000/((right-x)*(bottom-y))));
+  const maxDetailPx = isOfflineBook() ? 12000000 : 6000000;
+  const density=Math.min((devicePixelRatio||1)*R.zoom,Math.sqrt(maxDetailPx/((right-x)*(bottom-y))));
   return {x,y,width:right-x,height:bottom-y,density,zoom:R.zoom};
 }
 function detailCoversViewport(slot){
