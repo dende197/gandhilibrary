@@ -4,7 +4,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const COLORS = { giallo:'#ffd83d', verde:'#5fd67f', blu:'#69b6ff', rosa:'#ff8fb4' };
+const COLORS = { nero:'#18181b', giallo:'#ffd83d', verde:'#5fd67f', blu:'#69b6ff', rosa:'#ff8fb4' };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function isCancellation(err){
@@ -1091,42 +1091,26 @@ function smoothPath(p){
   return d + `L${l[0]} ${l[1]}`;
 }
 
-function vectorPenPath(px, prs, base){
-  if (px.length < 2) return '';
-  const n = px.length;
-  const smoothP = prs.map((p, i) => ((prs[i - 1] ?? p) + 2 * p + (prs[i + 1] ?? p)) / 4);
-  const left = [], right = [];
-  for (let i = 0; i < n; i++){
-    const prev = px[Math.max(0, i - 1)], next = px[Math.min(n - 1, i + 1)];
-    let dx = next[0] - prev[0], dy = next[1] - prev[1];
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len; dy /= len;
-    const nx = -dy, ny = dx;
-    const r = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[i] ?? 0.5)) * 0.5);
-    left.push([px[i][0] + nx * r, px[i][1] + ny * r]);
-    right.push([px[i][0] - nx * r, px[i][1] - ny * r]);
+function smoothPoints(pts, passes = 2){
+  if (pts.length < 3) return pts;
+  let cur = pts;
+  for (let p = 0; p < passes; p++){
+    const next = [cur[0]];
+    for (let i = 1; i < cur.length - 1; i++){
+      next.push([
+        0.25 * cur[i - 1][0] + 0.5 * cur[i][0] + 0.25 * cur[i + 1][0],
+        0.25 * cur[i - 1][1] + 0.5 * cur[i][1] + 0.25 * cur[i + 1][1]
+      ]);
+    }
+    next.push(cur[cur.length - 1]);
+    cur = next;
   }
-  const f = v => v.toFixed(2);
-  let d = `M${f(left[0][0])} ${f(left[0][1])}`;
-  for (let i = 1; i < n - 1; i++){
-    const mx = (left[i][0] + left[i + 1][0]) / 2, my = (left[i][1] + left[i + 1][1]) / 2;
-    d += `Q${f(left[i][0])} ${f(left[i][1])} ${f(mx)} ${f(my)}`;
-  }
-  d += `L${f(left[n - 1][0])} ${f(left[n - 1][1])}`;
-  const endR = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[n - 1] ?? 0.5)) * 0.5);
-  d += `A${f(endR)} ${f(endR)} 0 0 1 ${f(right[n - 1][0])} ${f(right[n - 1][1])}`;
-  for (let i = n - 2; i > 0; i--){
-    const mx = (right[i][0] + right[i - 1][0]) / 2, my = (right[i][1] + right[i - 1][1]) / 2;
-    d += `Q${f(right[i][0])} ${f(right[i][1])} ${f(mx)} ${f(my)}`;
-  }
-  d += `L${f(right[0][0])} ${f(right[0][1])}`;
-  const startR = Math.max(0.35, base * (0.42 + 0.98 * (smoothP[0] ?? 0.5)) * 0.5);
-  d += `A${f(startR)} ${f(startR)} 0 0 1 ${f(left[0][0])} ${f(left[0][1])}Z`;
-  return d;
+  return cur;
 }
 
 function strokeEls(s, box){
-  const px = s.pts.map(([x,y]) => [x*box.width, y*box.height]);
+  const rawPx = s.pts.map(([x,y]) => [x*box.width, y*box.height]);
+  const px = s.tool === 'hl' ? rawPx : smoothPoints(rawPx, 2);
   const base = s.w * box.width;
   const out = [];
   if (s.tool === 'hl'){
@@ -1138,11 +1122,26 @@ function strokeEls(s, box){
     out.push(el);
   } else {
     const prs = s.pts.map(p => p[2] ?? .5);
-    const el = document.createElementNS(SVGNS,'path');
-    el.setAttribute('d', vectorPenPath(px, prs, base));
-    el.setAttribute('fill', COLORS[s.color]);
-    el.setAttribute('stroke', 'none');
-    out.push(el);
+    const minP = Math.min(...prs), maxP = Math.max(...prs);
+    if (maxP - minP < 0.08 || px.length < 6){
+      const avgP = prs.reduce((a,b) => a + b, 0) / (prs.length || 1);
+      const el = document.createElementNS(SVGNS,'path');
+      el.setAttribute('d', smoothPath(px));
+      el.setAttribute('stroke', COLORS[s.color]);
+      el.setAttribute('stroke-width', (base * (0.55 + 0.9 * avgP)).toFixed(2));
+      out.push(el);
+    } else {
+      for (let i = 0; i < px.length - 1; i += 4){
+        const seg = px.slice(i, Math.min(i + 6, px.length));
+        if (seg.length < 2) break;
+        const pr = prs.slice(i, Math.min(i + 6, prs.length)).reduce((a,b) => a + b, 0) / seg.length;
+        const el = document.createElementNS(SVGNS,'path');
+        el.setAttribute('d', smoothPath(seg));
+        el.setAttribute('stroke', COLORS[s.color]);
+        el.setAttribute('stroke-width', (base * (0.5 + 1.0 * pr)).toFixed(2));
+        out.push(el);
+      }
+    }
   }
   return out;
 }
@@ -1185,14 +1184,9 @@ function inkDown(e, slot){
   hidePops();
   const box = slot.wrap.getBoundingClientRect();
   const el = document.createElementNS(SVGNS,'path');
-  if (R.tool === 'hl') {
-    el.setAttribute('stroke', COLORS[R.color]);
-    el.setAttribute('stroke-width', W_HL[R.size] * box.width / R.zoom);
-    el.setAttribute('class','hl');
-  } else {
-    el.setAttribute('fill', COLORS[R.color]);
-    el.setAttribute('stroke', 'none');
-  }
+  el.setAttribute('stroke', COLORS[R.color]);
+  el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width / R.zoom);
+  if (R.tool === 'hl') el.setAttribute('class','hl');
   slot.ink.appendChild(el);
   const preview=document.createElementNS(SVGNS,'g');
   preview.setAttribute('fill',COLORS[R.color]);preview.setAttribute('opacity','.32');preview.setAttribute('stroke','none');
@@ -1266,10 +1260,8 @@ function paintInk(){
     }
     live.preview.replaceChildren(fragment);
   }else if(live.tool==='pen'){
-    const svgPts=live.px.map(([x,y])=>[x/R.zoom,y/R.zoom]);
-    const prs=live.pts.map(p=>p[2]??.5);
-    const base=W_PEN[live.size]*live.box.width/R.zoom;
-    live.el.setAttribute('d',vectorPenPath(svgPts,prs,base));
+    const svgPts=smoothPoints(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom]),1);
+    live.el.setAttribute('d',smoothPath(svgPts));
   }else live.el.setAttribute('d',smoothPath(live.px.map(([x,y])=>[x/R.zoom,y/R.zoom])));
 }
 function cancelInk(){
@@ -1346,6 +1338,10 @@ function updateFingerDrawClass(){
 function setTool(t){
   cancelInk();
   R.tool = t;
+  if (t === 'hl' && R.color === 'nero'){
+    R.color = 'giallo';
+    $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(x => x.classList.toggle('is-on', x.dataset.c === 'giallo'));
+  }
   document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.classList.toggle('is-on', b.dataset.tool === t));
   $('#ink-bar').dataset.tool = t;
   $('#reader').classList.toggle('drawing', t !== 'testo');
@@ -1670,7 +1666,7 @@ document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () =>
 $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(b => b.onclick = () => {
   R.color = b.dataset.c;
   $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(x => x.classList.toggle('is-on', x === b));
-  if (!isDrawTool()) setTool('hl');
+  if (!isDrawTool()) setTool(R.color === 'nero' ? 'pen' : 'hl');
 });
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
   R.size = +b.dataset.s;
