@@ -128,8 +128,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
 /* ---------- Livello inchiostro (Apple Pencil) ---------- */
 .ink-layer{position:absolute;inset:0;z-index:3;pointer-events:none}
-.ink-layer path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.ink-layer .hl{mix-blend-mode:multiply;opacity:.42;stroke-linecap:butt}
+.ink-layer path{stroke-linecap:round;stroke-linejoin:round}
+.ink-layer .hl{fill:none;mix-blend-mode:multiply;opacity:.42;stroke-linecap:butt}
 @media (prefers-color-scheme:dark){.ink-layer .hl{mix-blend-mode:screen;opacity:.3}}
 .drawing .mark{pointer-events:none}
 .finger-draw .text-layer{pointer-events:none}
@@ -138,7 +138,6 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 /* ---------- Fogli appunti affiancati ---------- */
 .note-page-wrap{
   background:#fffdf8;border:1px solid rgba(0,0,0,.08);
-  touch-action:pan-x pan-y;
 }
 .note-page-wrap.note-type-lined{
   background-color:#fffdf8;
