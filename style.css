@@ -239,11 +239,11 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .ink-colors .swatch{width:22px;height:22px;transition:transform .15s;border-radius:50%;border:1.5px solid rgba(0,0,0,.12)}
 .ink-colors .swatch.is-on{transform:scale(1.18);box-shadow:0 0 0 2px var(--bg-elev),0 0 0 3.5px var(--ink)}
 .ink-colors .swatch[data-c=nero]{background:var(--hl-nero)}
+@media (prefers-color-scheme:dark){.ink-colors .swatch[data-c=nero]{border-color:rgba(255,255,255,.35)}}
 .ink-colors .swatch[data-c=giallo]{background:var(--hl-giallo)}
 .ink-colors .swatch[data-c=verde]{background:var(--hl-verde)}
 .ink-colors .swatch[data-c=blu]{background:var(--hl-blu)}
 .ink-colors .swatch[data-c=rosa]{background:var(--hl-rosa)}
-.ink-bar[data-tool="hl"] .swatch[data-c=nero]{display:none}
 .size{width:26px;height:30px;display:grid;place-items:center;border-radius:8px}
 .size i{display:block;width:16px;border-radius:9px;background:var(--ink-3)}
 .size[data-s="0"] i{height:2px}.size[data-s="1"] i{height:4px}.size[data-s="2"] i{height:7px}

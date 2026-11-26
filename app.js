@@ -1666,7 +1666,8 @@ document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () =>
 $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(b => b.onclick = () => {
   R.color = b.dataset.c;
   $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(x => x.classList.toggle('is-on', x === b));
-  if (!isDrawTool()) setTool(R.color === 'nero' ? 'pen' : 'hl');
+  if (R.color === 'nero' && R.tool === 'hl') setTool('pen');
+  else if (!isDrawTool()) setTool(R.color === 'nero' ? 'pen' : 'hl');
 });
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
   R.size = +b.dataset.s;
@@ -1996,4 +1997,16 @@ document.addEventListener('drop', e => {
 document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpen();else scheduleSharpen();});
 setTool('testo');
 loadLibrary().catch(()=>toast('Impossibile caricare la libreria'));
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}

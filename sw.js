@@ -1,4 +1,4 @@
-const V = 'scaffale-v37';
+const V = 'scaffale-v38';
 const OFFLINE_PREFIX = 'scaffale-offline-';
 const SHELL = [
   './', './index.html', './style.css', './ipod.css', './app.js', './ipod.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
@@ -7,7 +7,11 @@ const SHELL = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(V)
+      .then(c => Promise.allSettled(SHELL.map(u => c.add(u.startsWith('./') ? new Request(u, { cache: 'reload' }) : u))))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
@@ -55,7 +59,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();
-      caches.open(V).then(c => c.put(e.request, copy)).catch(() => {});
+      caches.open(V).then(c => c.put(e.request, copy)).catch(() => { });
       return res;
     }).catch(() => e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
   );
