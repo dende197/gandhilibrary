@@ -125,6 +125,8 @@ const paging=await page.evaluate(async()=>{
 const annotations=await page.evaluate(async()=>{
   resetView();zoomAt(1.8,260,240);stopSharpen();
   const customColor='#7259d3',colorInput=$('#ink-color-input');
+  const colorInputInteractive=colorInput.parentElement.tagName==='LABEL' &&
+    getComputedStyle(colorInput).display!=='none' && colorInput.getBoundingClientRect().width>0;
   colorInput.value=customColor;colorInput.dispatchEvent(new Event('change',{bubbles:true}));
   const customPickerSelected=$('#ink-color-custom').classList.contains('is-on') && R.color===customColor;
   setTool('hl');
@@ -157,9 +159,20 @@ const annotations=await page.evaluate(async()=>{
   const customInk=R.ink.some(s=>s.color===customColor) && slot.ink.querySelector('path:not(.hl)')?.getAttribute('stroke')===customColor;
   await openBook(id);
   const persistedInk=R.ink.some(s=>s.color===customColor && s.tool==='pen');
-  return {previewDrift,wholeText,erased,restored,cancelled,persisted,customPickerSelected,customInk,persistedInk,rects:m.rects.length};
+  return {previewDrift,wholeText,erased,restored,cancelled,persisted,customPickerSelected,customInk,persistedInk,colorInputInteractive,rects:m.rects.length};
 });console.log('annotation lifecycle',annotations);
-assert.ok(annotations.previewDrift<.1 && annotations.wholeText && annotations.erased && annotations.restored && annotations.cancelled && annotations.persisted && annotations.customPickerSelected && annotations.customInk && annotations.persistedInk && annotations.rects===1);
+assert.ok(annotations.previewDrift<.1 && annotations.wholeText && annotations.erased && annotations.restored && annotations.cancelled && annotations.persisted && annotations.customPickerSelected && annotations.customInk && annotations.persistedInk && annotations.colorInputInteractive && annotations.rects===1);
+await page.setViewportSize({width:390,height:844});
+const toolbar=await page.evaluate(()=>{
+  $('#ink-bar').classList.add('is-on');
+  const bar=$('#ink-bar'),first=bar.querySelector('.ink-tools').getBoundingClientRect();
+  const last=$('#ink-pencil-only').getBoundingClientRect();
+  return {wrap:getComputedStyle(bar).flexWrap,overflow:getComputedStyle(bar).overflowX,
+    oneRow:Math.abs(first.top-last.top)<1,scrolls:bar.scrollWidth>bar.clientWidth};
+});
+console.log('compact ink toolbar',toolbar);
+assert.ok(toolbar.wrap==='nowrap' && toolbar.oneRow && toolbar.scrolls);
+await page.setViewportSize({width:1024,height:768});
 assert.deepEqual(errors,[]);
 if(engine===chromium){
  const cdp=await page.context().newCDPSession(page);

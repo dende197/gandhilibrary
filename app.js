@@ -1690,23 +1690,19 @@ $('#btn-ink').onclick = () => {
   else if (R.tool === 'testo') setTool('hl');
 };
 document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
-$('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(b => b.onclick = () => {
-  if (b.id === 'ink-color-custom'){
-    const colorInput = $('#ink-color-input');
-    if (R.color.startsWith('#')) colorInput.value = R.color;
-    colorInput.click();
-    return;
-  }
+$('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b => b.onclick = () => {
   R.color = b.dataset.c;
   syncInkColorSelection();
   if (R.color === 'nero' && R.tool === 'hl') setTool('pen');
   else if (!isDrawTool()) setTool(R.color === 'nero' ? 'pen' : 'hl');
 });
-$('#ink-color-input').addEventListener('change', e => {
+function selectCustomInkColor(e){
   R.color = e.currentTarget.value.toLowerCase();
   syncInkColorSelection();
   if (!isDrawTool()) setTool('hl');
-});
+}
+$('#ink-color-input').addEventListener('input', selectCustomInkColor);
+$('#ink-color-input').addEventListener('change', selectCustomInkColor);
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
   R.size = +b.dataset.s;
   $('#ink-sizes').querySelectorAll('.size').forEach(x => x.classList.toggle('is-on', x === b));
