@@ -1,4 +1,5 @@
-const V = 'scaffale-v38';
+const BUILD_ID = '__BUILD_ID__';
+const V = `gandhilibrary-app-${BUILD_ID}`;
 const OFFLINE_PREFIX = 'scaffale-offline-';
 const SHELL = [
   './', './index.html', './style.css', './ipod.css', './app.js', './ipod.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
@@ -7,18 +8,35 @@ const SHELL = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(V)
-      .then(c => Promise.allSettled(SHELL.map(u => c.add(u.startsWith('./') ? new Request(u, { cache: 'reload' }) : u))))
-      .then(() => self.skipWaiting())
-  );
+  e.waitUntil((async () => {
+    const cache = await caches.open(V);
+    const localFiles = SHELL.filter(url => url.startsWith('./')).map(url =>
+      new Request(new URL(url, self.registration.scope), { cache: 'reload' }));
+    const externalFiles = SHELL.filter(url => !url.startsWith('./'));
+    try {
+      await cache.addAll(localFiles);
+      await Promise.allSettled(externalFiles.map(url => cache.add(url)));
+    } catch (error) {
+      await caches.delete(V);
+      throw error;
+    }
+  })());
 });
+
+self.addEventListener('message', e => {
+  if (e.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(k => Promise.all(k.filter(x => x.startsWith('scaffale-') && !x.startsWith(OFFLINE_PREFIX) && x !== V).map(x => caches.delete(x))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const oldCaches = keys.filter(name =>
+      ( /^scaffale-v\d+$/.test(name) || name.startsWith('gandhilibrary-app-') ) &&
+      !name.startsWith(OFFLINE_PREFIX) &&
+      name !== V);
+    await Promise.all(oldCaches.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
 async function serveRange(request, cached) {
@@ -56,11 +74,20 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request)));
     return;
   }
-  e.respondWith(
-    caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(V).then(c => c.put(e.request, copy)).catch(() => { });
-      return res;
-    }).catch(() => e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(V);
+    const hit = await cache.match(e.request);
+    if (hit) return hit;
+    try {
+      const response = await fetch(e.request);
+      if (response.ok) await cache.put(e.request, response.clone());
+      return response;
+    } catch (error) {
+      if (e.request.mode === 'navigate') {
+        const fallback = await cache.match(new URL('./index.html', self.registration.scope));
+        if (fallback) return fallback;
+      }
+      throw error;
+    }
+  })());
 });

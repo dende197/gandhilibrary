@@ -5,6 +5,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const COLORS = { nero:'#18181b', giallo:'#ffd83d', verde:'#5fd67f', blu:'#69b6ff', rosa:'#ff8fb4' };
+const colorValue = color => COLORS[color] || (/^#[\da-f]{6}$/i.test(color || '') ? color : COLORS.giallo);
+const BUILD_INFO = Object.freeze({ id:'__BUILD_ID__', builtAt:'__BUILD_DATE__' });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function isCancellation(err){
@@ -266,8 +268,8 @@ $('#as-offline').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
   if (!b) return;
   if (OfflineBooks.progress(b.id) !== null) { OfflineBooks.cancel(b.id); toast('Download annullato'); }
-  else if (OfflineBooks.has(b.id)) await OfflineBooks.remove(b.id);
-  else OfflineBooks.download(b);
+  else if (OfflineBooks.has(b.id)) await trackOfflineOperation(() => OfflineBooks.remove(b.id));
+  else await trackOfflineOperation(() => OfflineBooks.download(b));
 };
 $('#as-rename').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
@@ -287,7 +289,19 @@ $('#as-delete').onclick = async () => {
   loadLibrary();
 };
 
-let importing=false;
+let importing=false,pendingStorageWrites=0,pendingOfflineOperations=0;
+async function trackOfflineOperation(operation){
+  pendingOfflineOperations++;
+  try{return await operation();}
+  finally{pendingOfflineOperations--;}
+}
+for(const method of ['put','del','delBook']){
+  const write=DB[method].bind(DB);
+  DB[method]=(...args)=>{
+    pendingStorageWrites++;
+    return write(...args).finally(()=>{pendingStorageWrites--;});
+  };
+}
 async function addFiles(files){
   if(importing){toast('Importazione già in corso');return;}
   importing=true;$('#btn-add').disabled=true;$('#btn-add-empty').disabled=true;
@@ -599,8 +613,9 @@ const PageStore = (()=>{
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,running,queued:waiting.length,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
-let openingVersion=0,loadingBook=null;
+let openingVersion=0,loadingBook=null,openingBook=false;
 function releaseBook(){
+  openingBook=false;
   if(R.book)DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'));
   openingVersion++;renderVersion++;cancelAnimationFrame(turnFrame);turnFrame=0;clearTimeout(rs);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
@@ -616,12 +631,12 @@ function releaseBook(){
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
 }
 async function openBook(id){
-  releaseBook();const version=openingVersion;
+  releaseBook();const version=openingVersion;openingBook=true;
   let task;
   try{
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
     let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
-    if(!b || version!==openingVersion)return;
+    if(!b || version!==openingVersion){if(version===openingVersion)openingBook=false;return;}
     $('#r-title').textContent=b.title;
     $('#btn-spread').classList.remove('is-on');
     setTool('testo');$('#ink-bar').classList.remove('is-on');$('#btn-ink').classList.remove('is-on');
@@ -648,9 +663,10 @@ async function openBook(id){
     if(version!==openingVersion)return;
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
-    if(version===openingVersion){$('#reader').classList.remove('is-loading');loadNavigation(doc,version);}
+    if(version===openingVersion){openingBook=false;$('#reader').classList.remove('is-loading');loadNavigation(doc,version);}
   }catch(error){
     if(version!==openingVersion)return;
+    openingBook=false;
     releaseBook();show('library');toast('Impossibile aprire il PDF. Controlla la connessione o lo spazio disponibile.');
   }
 }
@@ -1018,7 +1034,7 @@ function drawMarksFor(slot){
       const el = document.createElement('div');
       el.className = 'mark' + (m.note ? ' has-note' : '');
       el.style.cssText =
-        `left:${x*100}%;top:${(y+h*.12)*100}%;width:${w*100}%;height:${h*.76*100}%;background:${COLORS[m.color]}`;
+        `left:${x*100}%;top:${(y+h*.12)*100}%;width:${w*100}%;height:${h*.76*100}%;background:${colorValue(m.color)}`;
       el.onclick = e => { e.stopPropagation(); openMarkPop(m, el); };
       slot.mark.appendChild(el);
     }
@@ -1116,7 +1132,7 @@ function strokeEls(s, box){
   if (s.tool === 'hl'){
     const el = document.createElementNS(SVGNS,'path');
     el.setAttribute('d', smoothPath(px));
-    el.setAttribute('stroke', COLORS[s.color]);
+    el.setAttribute('stroke', colorValue(s.color));
     el.setAttribute('stroke-width', base);
     el.setAttribute('class','hl');
     out.push(el);
@@ -1127,7 +1143,7 @@ function strokeEls(s, box){
       const avgP = prs.reduce((a,b) => a + b, 0) / (prs.length || 1);
       const el = document.createElementNS(SVGNS,'path');
       el.setAttribute('d', smoothPath(px));
-      el.setAttribute('stroke', COLORS[s.color]);
+      el.setAttribute('stroke', colorValue(s.color));
       el.setAttribute('stroke-width', (base * (0.55 + 0.9 * avgP)).toFixed(2));
       out.push(el);
     } else {
@@ -1137,7 +1153,7 @@ function strokeEls(s, box){
         const pr = prs.slice(i, Math.min(i + 6, prs.length)).reduce((a,b) => a + b, 0) / seg.length;
         const el = document.createElementNS(SVGNS,'path');
         el.setAttribute('d', smoothPath(seg));
-        el.setAttribute('stroke', COLORS[s.color]);
+        el.setAttribute('stroke', colorValue(s.color));
         el.setAttribute('stroke-width', (base * (0.5 + 1.0 * pr)).toFixed(2));
         out.push(el);
       }
@@ -1184,12 +1200,12 @@ function inkDown(e, slot){
   hidePops();
   const box = slot.wrap.getBoundingClientRect();
   const el = document.createElementNS(SVGNS,'path');
-  el.setAttribute('stroke', COLORS[R.color]);
+  el.setAttribute('stroke', colorValue(R.color));
   el.setAttribute('stroke-width', (R.tool==='hl' ? W_HL : W_PEN)[R.size] * box.width / R.zoom);
   if (R.tool === 'hl') el.setAttribute('class','hl');
   slot.ink.appendChild(el);
   const preview=document.createElementNS(SVGNS,'g');
-  preview.setAttribute('fill',COLORS[R.color]);preview.setAttribute('opacity','.32');preview.setAttribute('stroke','none');
+  preview.setAttribute('fill',colorValue(R.color));preview.setAttribute('opacity','.32');preview.setAttribute('stroke','none');
   slot.ink.appendChild(preview);
   live = { el, preview, box, frame:0, px:[], pts:[], pointerId:e.pointerId, pointerType:e.pointerType, tool:R.tool, color:R.color, size:R.size, hits:new Set() };
   liveSlot = slot;
@@ -1335,12 +1351,23 @@ function updateFingerDrawClass(){
   $('#reader').classList.toggle('finger-draw', R.tool !== 'testo' && !R.pencilOnly);
 }
 
+function syncInkColorSelection(){
+  const input = $('#ink-color-input');
+  const custom = R.color.startsWith('#');
+  if (custom) input.value = R.color;
+  const customButton = $('#ink-color-custom');
+  customButton.style.backgroundColor = input.value;
+  customButton.classList.toggle('is-on', custom);
+  $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b =>
+    b.classList.toggle('is-on', b.dataset.c === R.color));
+}
+
 function setTool(t){
   cancelInk();
   R.tool = t;
   if (t === 'hl' && R.color === 'nero'){
     R.color = 'giallo';
-    $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(x => x.classList.toggle('is-on', x.dataset.c === 'giallo'));
+    syncInkColorSelection();
   }
   document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.classList.toggle('is-on', b.dataset.tool === t));
   $('#ink-bar').dataset.tool = t;
@@ -1354,7 +1381,7 @@ let noteTarget = null;
 function openNote(m){
   noteTarget = m;
   $('#note-quote').textContent = m.text || '';
-  $('#note-quote').style.borderColor = COLORS[m.color];
+  $('#note-quote').style.borderColor = colorValue(m.color);
   $('#note-text').value = m.note || '';
   $('#note-sheet').classList.add('is-on');
   setTimeout(() => $('#note-text').focus(), 60);
@@ -1539,7 +1566,7 @@ function renderMarkList(){
     const it = document.createElement('button');
     it.className = 'item';
     it.innerHTML =
-      `<div class="item-top"><span class="dot" style="background:${COLORS[m.color]}"></span>
+      `<div class="item-top"><span class="dot" style="background:${colorValue(m.color)}"></span>
        <span class="item-page"></span></div>
        <p class="item-quote"></p>${m.note ? '<p class="item-note"></p>' : ''}`;
     it.querySelector('.item-quote').textContent = m.text || '(evidenziazione)';
@@ -1664,10 +1691,21 @@ $('#btn-ink').onclick = () => {
 };
 document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(b => b.onclick = () => {
+  if (b.id === 'ink-color-custom'){
+    const colorInput = $('#ink-color-input');
+    if (R.color.startsWith('#')) colorInput.value = R.color;
+    colorInput.click();
+    return;
+  }
   R.color = b.dataset.c;
-  $('#ink-bar').querySelectorAll('.ink-colors .swatch').forEach(x => x.classList.toggle('is-on', x === b));
+  syncInkColorSelection();
   if (R.color === 'nero' && R.tool === 'hl') setTool('pen');
   else if (!isDrawTool()) setTool(R.color === 'nero' ? 'pen' : 'hl');
+});
+$('#ink-color-input').addEventListener('change', e => {
+  R.color = e.currentTarget.value.toLowerCase();
+  syncInkColorSelection();
+  if (!isDrawTool()) setTool('hl');
 });
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
   R.size = +b.dataset.s;
@@ -1995,18 +2033,79 @@ document.addEventListener('drop', e => {
 });
 
 document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpen();else scheduleSharpen();});
+syncInkColorSelection();
 setTool('testo');
+{
+  const appVersion=$('#app-version');
+  const builtAt=BUILD_INFO.builtAt==='__BUILD_DATE__'
+    ? 'sviluppo locale'
+    : new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(BUILD_INFO.builtAt));
+  appVersion.textContent=BUILD_INFO.id==='__BUILD_ID__'
+    ? `Build locale · ${builtAt}`
+    : `Build ${BUILD_INFO.id} · ${builtAt}`;
+}
 loadLibrary().catch(()=>toast('Impossibile caricare la libreria'));
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
-  let reloading = false;
+  let reloading = false, reloadPending = false, registration = null;
+  const updateStatus=$('#app-update-status');
+  const setUpdateStatus=status=>{updateStatus.textContent=status;};
+  const isSafeToUpdate=()=>document.visibilityState==='visible' &&
+    $('#library').classList.contains('is-active') &&
+    !$('#reader').classList.contains('is-active') &&
+    !document.querySelector('.sheet.is-on') &&
+    !document.querySelector('.pop.is-on') &&
+    !$('#panel').classList.contains('is-on') &&
+    !importing && !openingBook && !R.book && !R.doc && !live && !erasing &&
+    pendingStorageWrites===0 && pendingOfflineOperations===0;
+  function applyWaitingUpdate(){
+    if(registration?.waiting){
+      setUpdateStatus('Aggiornamento pronto');
+      if(isSafeToUpdate())registration.waiting.postMessage({type:'SKIP_WAITING'});
+    }
+  }
+  function reloadWhenSafe(){
+    if(reloadPending && !reloading && isSafeToUpdate()){
+      reloading=true;
+      location.reload();
+    }
+  }
+  function checkForUpdates(){
+    if(document.visibilityState!=='visible')return;
+    registration?.update().catch(error=>console.warn('Controllo aggiornamenti non riuscito:',error));
+    applyWaitingUpdate();
+  }
+  function watchInstallingWorker(){
+    const worker=registration?.installing;
+    if(!worker)return;
+    worker.addEventListener('statechange',()=>{
+      if(worker.state==='installed' && navigator.serviceWorker.controller){
+        setUpdateStatus('Aggiornamento pronto');
+        applyWaitingUpdate();
+      }else if(worker.state==='redundant')setUpdateStatus('Aggiornamento non riuscito · versione precedente attiva');
+    });
+  }
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
-    reloading = true;
-    location.reload();
+    reloadPending=true;
+    setUpdateStatus('Aggiornamento installato · riavvio in attesa');
+    reloadWhenSafe();
   });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
-    reg.update().catch(() => {});
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
-  }).catch(() => {});
+  navigator.serviceWorker.register(new URL('sw.js',document.baseURI),{updateViaCache:'none'}).then(reg=>{
+    registration=reg;
+    setUpdateStatus('Versione installata');
+    reg.addEventListener('updatefound',()=>{
+      setUpdateStatus('Aggiornamento in download');
+      watchInstallingWorker();
+    });
+    watchInstallingWorker();
+    checkForUpdates();
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)checkForUpdates();
+      reloadWhenSafe();
+    });
+    window.addEventListener('focus',checkForUpdates);
+    setInterval(checkForUpdates,60*60*1000);
+    setInterval(()=>{applyWaitingUpdate();reloadWhenSafe();},3000);
+  }).catch(error=>console.error('Registrazione Service Worker non riuscita:',error));
 }

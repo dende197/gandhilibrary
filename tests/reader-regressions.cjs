@@ -123,7 +123,11 @@ const paging=await page.evaluate(async()=>{
 });console.log('swipe paging / headers',paging);assert.ok(Object.values(paging).every(Boolean));
 
 const annotations=await page.evaluate(async()=>{
-  resetView();zoomAt(1.8,260,240);stopSharpen();setTool('hl');
+  resetView();zoomAt(1.8,260,240);stopSharpen();
+  const customColor='#7259d3',colorInput=$('#ink-color-input');
+  colorInput.value=customColor;colorInput.dispatchEvent(new Event('change',{bubbles:true}));
+  const customPickerSelected=$('#ink-color-custom').classList.contains('is-on') && R.color===customColor;
+  setTool('hl');
   await SLOTS[0].view.textReady;
   const slot=SLOTS[0],r=slot.text.firstChild.getBoundingClientRect(), y=r.top+r.height/2;
   const ev=(type,x)=>new PointerEvent(type,{pointerId:77,pointerType:'pen',clientX:x,clientY:y,pressure:.5,bubbles:true,cancelable:true});
@@ -144,10 +148,18 @@ const annotations=await page.evaluate(async()=>{
   inkDown(ev('pointerdown',r.left),slot);inkMove(ev('pointermove',r.left+20),slot);cancelInk();
   const cancelled=R.marks.length===1 && !slot.ink.querySelector('g');
   slot.wrap.setPointerCapture=capture;
-  await openBook(id);const persisted=R.marks.length===1 && R.marks[0].text===m.text;
-  return {previewDrift,wholeText,erased,restored,cancelled,persisted,rects:m.rects.length};
+  await openBook(id);const persisted=R.marks.length===1 && R.marks[0].text===m.text && R.marks[0].color===customColor;
+  setTool('pen');
+  const box=slot.wrap.getBoundingClientRect(),penY=box.top+box.height*.7;
+  const penEv=(type,x)=>new PointerEvent(type,{pointerId:88,pointerType:'pen',clientX:x,clientY:penY,pressure:.5,bubbles:true,cancelable:true});
+  slot.wrap.setPointerCapture=()=>{};
+  inkDown(penEv('pointerdown',box.left+50),slot);inkMove(penEv('pointermove',box.left+100),slot);await inkUp(penEv('pointerup',box.left+100));
+  const customInk=R.ink.some(s=>s.color===customColor) && slot.ink.querySelector('path:not(.hl)')?.getAttribute('stroke')===customColor;
+  await openBook(id);
+  const persistedInk=R.ink.some(s=>s.color===customColor && s.tool==='pen');
+  return {previewDrift,wholeText,erased,restored,cancelled,persisted,customPickerSelected,customInk,persistedInk,rects:m.rects.length};
 });console.log('annotation lifecycle',annotations);
-assert.ok(annotations.previewDrift<.1 && annotations.wholeText && annotations.erased && annotations.restored && annotations.cancelled && annotations.persisted && annotations.rects===1);
+assert.ok(annotations.previewDrift<.1 && annotations.wholeText && annotations.erased && annotations.restored && annotations.cancelled && annotations.persisted && annotations.customPickerSelected && annotations.customInk && annotations.persistedInk && annotations.rects===1);
 assert.deepEqual(errors,[]);
 if(engine===chromium){
  const cdp=await page.context().newCDPSession(page);

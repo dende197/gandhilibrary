@@ -86,11 +86,13 @@ La [scheda di verifica degli otto libri](docs/catalog-navigation.md) documenta a
 - **Rinomina/elimina**: pressione prolungata o clic destro sulla copertina dei PDF personali.
 - **Zoom**: pinch o Ctrl+rotellina. La percentuale riporta al 100%.
 - **Pagine**: swipe orizzontale, frecce o selettore in basso. Doppia pagina tramite il pulsante nella barra.
-- **Evidenziatore/Penna/Gomma**: palette Pencil; selezione del testo con il dito. **Solo Pencil** si può disattivare per disegnare col dito.
+- **Evidenziatore/Penna/Gomma**: palette Pencil con colori base e selettore per scegliere un colore personalizzato, condiviso tra penna ed evidenziatore; selezione del testo con il dito. **Solo Pencil** si può disattivare per disegnare col dito.
 - **Note** elenca evidenziazioni e commenti con le pagine del libro. I salvataggi interni usano sempre le pagine PDF.
 - **Cerca** cerca nel testo disponibile; le scansioni senza OCR non producono risultati testuali.
 
-Il service worker conserva l'interfaccia e PDF.js. Non conserva automaticamente i PDF del catalogo o le sezioni preparate: per quelli occorre Internet. I PDF personali già importati possono essere letti offline dopo che l'interfaccia è stata caricata. La disponibilità dei dati locali dipende anche dallo spazio e dalle politiche del browser.
+Il service worker conserva l'interfaccia e PDF.js. GitHub Actions assegna a ogni pubblicazione un build ID univoco; l'app controlla gli aggiornamenti all'apertura, al ritorno in primo piano e ogni ora. Un aggiornamento pronto si attiva quando l'app è sullo scaffale e non sta importando o scrivendo dati, quindi la pagina si riavvia solo quando le operazioni locali sono terminate. Le cache dell'interfaccia vengono versionate e ripulite senza toccare le cache dei download offline o IndexedDB, che contiene PDF personali, annotazioni e posizione. La build installata è indicata nello scaffale. Non è possibile aggiornare un'app mentre il browser è completamente chiuso: il controllo riparte alla successiva apertura. Il comportamento effettivo delle PWA installate varia tra browser e richiede una verifica sui dispositivi iOS e Android di destinazione.
+
+Il service worker non conserva automaticamente i PDF del catalogo o le sezioni preparate: per quelli occorre Internet. I PDF personali già importati possono essere letti offline dopo che l'interfaccia è stata caricata. La disponibilità dei dati locali dipende anche dallo spazio e dalle politiche del browser.
 
 ## Test e misure
 
@@ -101,6 +103,7 @@ node tests/literature-navigation.cjs
 node tests/catalog-navigation.cjs
 node tests/range-transport.cjs
 node tests/prepared-book.cjs
+node tests/service-worker.cjs
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
