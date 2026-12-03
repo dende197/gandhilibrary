@@ -99,6 +99,7 @@ function preparedBookTask(url){
         const p=manifest.previews?.[n-1];
         return p?{...p,url:p.url?new URL(p.url,base).href:null}:null;
       },
+      getHdUrl:n=>new URL(`hd/${String(n).padStart(5,'0')}.jpg`,base).href,
       getTurnImage:turnImage,
       warmTurnImages(n,dir){
         if(warming || !manifest.turnTiles)return;

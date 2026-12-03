@@ -146,8 +146,8 @@
       <button class="swatch" data-c="verde" aria-label="Verde"></button>
       <button class="swatch" data-c="blu" aria-label="Blu"></button>
       <button class="swatch" data-c="rosa" aria-label="Rosa"></button>
-      <label id="ink-color-custom" class="swatch custom-swatch" aria-label="Scegli un colore personalizzato" title="Scegli un colore personalizzato">
-        <input id="ink-color-input" class="ink-color-input" type="color" value="#ff6b6b" aria-label="Colore personalizzato">
+      <label id="ink-color-custom" class="swatch custom-swatch" aria-label="Altri colori" title="Altri colori" aria-expanded="false" aria-controls="color-pop">
+        <input id="ink-color-input" class="ink-color-input" type="color" value="#0a6cff" aria-label="Colore personalizzato">
         <span class="custom-swatch-inner" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>
         </span>
@@ -166,6 +166,12 @@
     <button id="ink-pencil-only" class="ink-tool is-on" aria-label="Disegna solo con Pencil">
       <svg viewBox="0 0 24 24"><path d="M5 19l1.5-4.5L17 4a2 2 0 013 3L9.5 17.5 5 19z"/><circle cx="19" cy="19" r="3.2"/></svg>
     </button>
+  </div>
+
+  <!-- popover colori extra -->
+  <div id="color-pop" class="pop color-pop" role="dialog" aria-label="Tavolozza colori">
+    <div class="cp-grid" id="cp-grid"></div>
+    <button type="button" id="cp-more" class="cp-more">Scegli altro colore…</button>
   </div>
 
   <!-- popover fogli appunti -->

@@ -36,6 +36,7 @@ const catalog = () => catalogPromise ||= fetch('library/catalog.json').then(r=>{
 const OfflineBooks = (() => {
   const PREFIX = 'scaffale-offline-';
   const ready = new Set();
+  const hdReady = new Set();
   const active = new Map(); // id -> { controller, pct }
 
   const keyFor = id => PREFIX + id;
@@ -44,31 +45,75 @@ const OfflineBooks = (() => {
     try {
       const keys = await caches.keys();
       ready.clear();
-      for (const k of keys) if (k.startsWith(PREFIX)) ready.add(k.slice(PREFIX.length));
+      hdReady.clear();
+      for (const k of keys) {
+        if (!k.startsWith(PREFIX)) continue;
+        const id = k.slice(PREFIX.length);
+        ready.add(id);
+        const c = await caches.open(k);
+        const reqs = await c.keys();
+        if (reqs.some(r => r.url.endsWith('/hd/ready.json'))) hdReady.add(id);
+      }
     } catch {}
   }
   const has = id => ready.has(id);
+  const hasHd = id => hdReady.has(id);
   const progress = id => active.get(id)?.pct ?? null;
 
-  function updateCardUI(id) {
-    const btn = document.querySelector(`.card-offline[data-book-id="${CSS.escape(id)}"]`);
-    if (!btn) return;
-    const pct = progress(id), done = has(id);
-    btn.classList.toggle('is-busy', pct !== null);
-    btn.classList.toggle('is-done', done && pct === null);
+  async function saveHdBlob(cache, hdUrl, canvas) {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (!blob) return;
+    await cache.put(hdUrl, new Response(blob, {
+      headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(blob.size) }
+    }));
+  }
+
+  async function cacheHdFromPage(bookId, hdUrl, page) {
+    if (!('caches' in window) || !hdUrl || !ready.has(bookId)) return;
+    try {
+      const cache = await caches.open(keyFor(bookId));
+      if (await cache.match(hdUrl)) return;
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(1050 / baseVp.width, Math.sqrt(1650000 / (baseVp.width * baseVp.height)), 2.5);
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      await saveHdBlob(cache, hdUrl, canvas);
+      canvas.width = 0; canvas.height = 0;
+    } catch {}
+  }
+
+  function paintButton(btn, id) {
+    const pct = progress(id), done = has(id), hd = hasHd(id);
+    btn.classList.toggle('is-busy', pct !== null || (done && !hd));
+    btn.classList.toggle('is-done', done && hd && pct === null);
     if (pct !== null) {
       btn.textContent = `${pct}%`;
       btn.title = 'Annulla download offline';
       btn.setAttribute('aria-label', `Download ${pct}%, tocca per annullare`);
-    } else if (done) {
+    } else if (done && hd) {
       btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
-      btn.title = 'Disponibile offline (tocca per gestire)';
-      btn.setAttribute('aria-label', 'Disponibile offline');
+      btn.title = 'Disponibile offline in HD (tocca per gestire)';
+      btn.setAttribute('aria-label', 'Disponibile offline in HD');
+    } else if (done) {
+      btn.textContent = 'HD';
+      btn.title = 'Tocca per ottimizzare in HD offline';
+      btn.setAttribute('aria-label', 'Ottimizza in HD offline');
     } else {
       btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
-      btn.title = 'Scarica per lettura offline';
-      btn.setAttribute('aria-label', 'Scarica offline');
+      btn.title = 'Scarica per lettura offline HD';
+      btn.setAttribute('aria-label', 'Scarica offline HD');
     }
+  }
+
+  function updateCardUI(id) {
+    const btn = document.querySelector(`.card-offline[data-book-id="${CSS.escape(id)}"]`);
+    if (btn) paintButton(btn, id);
   }
 
   function cancel(id) {
@@ -95,6 +140,7 @@ const OfflineBooks = (() => {
     active.set(b.id, { controller, pct: 0 });
     updateCardUI(b.id);
     toast(`Scarico ${b.title} offline…`);
+    let hdTask = null;
     try {
       await navigator.storage?.persist?.().catch(() => {});
       const base = new URL(b.prepared, location.href);
@@ -111,37 +157,76 @@ const OfflineBooks = (() => {
       await cache.put(base.href, res);
       const pendingUrls = urls.slice(1);
       let doneCount = 1, nextIdx = 0;
+      const setPct = pct => {
+        const job = active.get(b.id);
+        if (job && pct !== job.pct) { job.pct = pct; updateCardUI(b.id); }
+      };
       const worker = async () => {
         while (nextIdx < pendingUrls.length) {
           if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
           const u = pendingUrls[nextIdx++];
-          const r = await fetch(u, { signal: controller.signal });
-          if (!r.ok) throw new Error('Errore download risorsa');
-          await cache.put(u, r);
-          doneCount++;
-          const job = active.get(b.id);
-          if (job) {
-            const pct = Math.min(99, Math.round((doneCount / urls.length) * 100));
-            if (pct !== job.pct) { job.pct = pct; updateCardUI(b.id); }
+          if (!(await cache.match(u))) {
+            const r = await fetch(u, { signal: controller.signal });
+            if (!r.ok) throw new Error('Errore download risorsa');
+            await cache.put(u, r);
           }
+          doneCount++;
+          setPct(Math.min(40, Math.round((doneCount / urls.length) * 40)));
         }
       };
       await Promise.all(Array.from({ length: Math.min(4, pendingUrls.length) }, worker));
+
+      // Pre-render all pages as hardware-decoded crisp HD JPEGs (~1050px) so fast scrolling has zero blur or PDF lag.
+      hdTask = preparedBookTask(b.prepared);
+      const doc = await hdTask.promise;
+      const total = doc.numPages, start = Math.max(1, Math.min(total, b.page || 1));
+      const order = [];
+      for (let p = start; p <= total; p++) order.push(p);
+      for (let p = start - 1; p >= 1; p--) order.push(p);
+      const offCanvas = document.createElement('canvas');
+      const ctx = offCanvas.getContext('2d', { alpha: false });
+      let hdDone = 0;
+      for (const p of order) {
+        if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        const hdUrl = doc.getHdUrl(p);
+        if (!(await cache.match(hdUrl))) {
+          const page = await doc.getPage(p);
+          try {
+            const baseVp = page.getViewport({ scale: 1 });
+            const scale = Math.min(1050 / baseVp.width, Math.sqrt(1650000 / (baseVp.width * baseVp.height)), 2.5);
+            const vp = page.getViewport({ scale });
+            offCanvas.width = Math.max(1, Math.floor(vp.width));
+            offCanvas.height = Math.max(1, Math.floor(vp.height));
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            await saveHdBlob(cache, hdUrl, offCanvas);
+          } finally { page.cleanup(); }
+        }
+        hdDone++;
+        setPct(Math.min(99, 40 + Math.round((hdDone / total) * 60)));
+        if (hdDone % 2 === 0) await new Promise(r => setTimeout(r, 0));
+      }
+      await cache.put(new URL('hd/ready.json', base).href, new Response('1', { headers: { 'Content-Type': 'text/plain' } }));
+      offCanvas.width = 0; offCanvas.height = 0;
+      await hdTask.destroy(); hdTask = null;
+
       active.delete(b.id);
       ready.add(b.id);
+      hdReady.add(b.id);
       updateCardUI(b.id);
       renderGrid();
-      toast(`${b.title} pronto offline`);
+      toast(`${b.title} pronto offline in HD`);
     } catch (err) {
+      hdTask?.destroy().catch(() => {});
       active.delete(b.id);
-      await caches.delete(keyFor(b.id)).catch(() => {});
-      ready.delete(b.id);
+      if (!ready.has(b.id)) await caches.delete(keyFor(b.id)).catch(() => {});
       updateCardUI(b.id);
       if (!isCancellation(err)) toast(`Errore durante il download di ${b.title}`);
     }
   }
 
-  return { sync, has, progress, download, remove, cancel };
+  return { sync, has, hasHd, progress, paintButton, download, remove, cancel, cacheHdFromPage };
 })();
 
 async function loadLibrary(){
@@ -198,33 +283,20 @@ function renderBookGrid(grid, list){
       offBtn.type = 'button';
       offBtn.className = 'card-offline';
       offBtn.dataset.bookId = b.id;
-      const offPct = OfflineBooks.progress(b.id), offDone = OfflineBooks.has(b.id);
-      if (offPct !== null) {
-        offBtn.classList.add('is-busy');
-        offBtn.textContent = `${offPct}%`;
-        offBtn.title = 'Annulla download offline';
-        offBtn.setAttribute('aria-label', `Download ${offPct}%, tocca per annullare`);
-      } else if (offDone) {
-        offBtn.classList.add('is-done');
-        offBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
-        offBtn.title = 'Disponibile offline (tocca per gestire)';
-        offBtn.setAttribute('aria-label', 'Disponibile offline');
-      } else {
-        offBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
-        offBtn.title = 'Scarica per lettura offline';
-        offBtn.setAttribute('aria-label', 'Scarica offline');
-      }
+      OfflineBooks.paintButton(offBtn, b.id);
       offBtn.onclick = e => {
         e.stopPropagation();
-        if (OfflineBooks.has(b.id)) openBookSheet(b);
-        else OfflineBooks.download(b);
+        if (OfflineBooks.has(b.id) && OfflineBooks.hasHd(b.id)) openBookSheet(b);
+        else trackOfflineOperation(() => OfflineBooks.download(b));
       };
       cover.appendChild(offBtn);
     }
     const h = document.createElement('h3'); h.textContent = b.title;
     const sub = document.createElement('p');
     const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
-    sub.textContent = (b.included && OfflineBooks.has(b.id)) ? `${baseSub} · Offline` : baseSub;
+    sub.textContent = (b.included && OfflineBooks.has(b.id))
+      ? `${baseSub} · ${OfflineBooks.hasHd(b.id) ? 'Offline HD' : 'Offline'}`
+      : baseSub;
     card.append(cover, h, sub);
     card.onclick = () => openBook(b.id);
     card.oncontextmenu = e => { e.preventDefault(); openBookSheet(b); };
@@ -253,7 +325,7 @@ function openBookSheet(b){
       offBtn.textContent = 'Rimuovi download offline';
       offBtn.classList.add('as-danger');
     } else {
-      offBtn.textContent = mb ? `Scarica offline (~${mb} MB)` : 'Scarica offline';
+      offBtn.textContent = mb ? `Scarica offline HD (~${mb} MB)` : 'Scarica offline HD';
       offBtn.classList.remove('as-danger');
     }
   } else {
@@ -438,7 +510,7 @@ const PageStore = (()=>{
     // Keep the next pages, rather than evicting them because they were prefetched first.
     const candidates=[...entries].sort((a,b)=>distance(b[1])-distance(a[1]));
     for(const [k,v] of candidates){
-      if(entries.size<=MAX_ENTRIES && pixels()<=(isOfflineBook()?16000000:MAX_PIXELS)) break;
+      if(entries.size<=(isOfflineBook()?12:MAX_ENTRIES) && pixels()<=(isOfflineBook()?24000000:MAX_PIXELS)) break;
       if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
       entries.delete(k);disposeText(v);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
       if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage?.cleanup();
@@ -472,9 +544,24 @@ const PageStore = (()=>{
     job.promise=(async()=>{
       try{
         await acquire(job);check();
-        let page=null,bitmap=null,turnImage=null;
+        let page=null,bitmap=null,turnImage=null,closeBitmap=false,isHd=false;
         const offline=isOfflineBook();
-        if(preview && job.doc.getTurnImage){
+        if(offline && preview && job.doc.getHdUrl && 'caches' in window){
+          try{
+            const hdUrl=job.doc.getHdUrl(n);
+            const hdHit=await caches.match(hdUrl);check();
+            if(hdHit){
+              const blob=await hdHit.blob();check();
+              if(typeof createImageBitmap==='function'){
+                bitmap=await createImageBitmap(blob);closeBitmap=true;isHd=true;check();
+              }else{
+                const url=URL.createObjectURL(blob);const img=new Image();img.decoding='async';
+                try{img.src=url;await img.decode();check();bitmap=img;isHd=true;}finally{URL.revokeObjectURL(url);}
+              }
+            }
+          }catch(error){check();bitmap=null;isHd=false;}
+        }
+        if(!bitmap && preview && job.doc.getTurnImage){
           try{turnImage=await job.doc.getTurnImage(n);check();if(turnImage)bitmap=turnImage.image;}
           catch(error){check();}
         }
@@ -492,7 +579,8 @@ const PageStore = (()=>{
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
         const maxDpr=offline?2.0:1.5,maxPx=offline?3500000:2000000;
-        const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(maxPx/(vp.width*vp.height)));
+        const bw=turnImage?.width || bitmap?.width || bitmap?.naturalWidth;
+        const density=bitmap?bw/vp.width:Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(maxPx/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
         canvas.style.width=Math.floor(vp.width)+'px';canvas.style.height=Math.floor(vp.height)+'px';
@@ -500,18 +588,22 @@ const PageStore = (()=>{
         if(bitmap){
           const ctx=canvas.getContext('2d',{alpha:false});
           if(turnImage)ctx.drawImage(bitmap,turnImage.x,turnImage.y,turnImage.width,turnImage.height,0,0,canvas.width,canvas.height);
-          else{ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.src='';}
+          else{
+            ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+            if(closeBitmap)bitmap.close?.();else bitmap.src='';
+          }
           stats.previews++;
         }else{
           stats.renders++;
           job.task=page.render({canvasContext:canvas.getContext('2d'),viewport:vp,transform:[density,0,0,density,0,0]});
           job.task.onContinue=resume=>{try{check();if(job.background && readerBusy())discard(job);else requestAnimationFrame(()=>{try{check();resume();}catch{discard(job);}});}catch{discard(job);}};
           await job.task.promise;check();
+          if(offline && job.doc.getHdUrl)OfflineBooks.cacheHdFromPage(R.book.id,job.doc.getHdUrl(n),page);
         }
         const text=document.createElement('div');text.className='text-layer';
         text.style.width=canvas.style.width;text.style.height=canvas.style.height;text.style.setProperty('--scale-factor',scale);
         const view={key:k,page:n,pdfPage:page,canvas,text,density,width:Math.floor(vp.width),height:Math.floor(vp.height),
-          doc:job.doc,epoch:job.epoch,viewport:page?vp:null,scale,preview:!!bitmap,textState:'pending',textDisposed:false,textTask:null,textFrame:0,textTimer:0};
+          doc:job.doc,epoch:job.epoch,viewport:page?vp:null,scale,preview:!!bitmap && !isHd,isHd,textState:'pending',textDisposed:false,textTask:null,textFrame:0,textTimer:0};
         view.textReady=new Promise(resolve=>{view.resolveText=resolve;});
         entries.set(k,view);if(job.background) stats.prefetched++;
         trim();return view;
@@ -537,7 +629,7 @@ const PageStore = (()=>{
     R.doc.warmTurnImages?.(R.page,dir);
     const version=renderVersion,background=backgroundVersion;
     const busy=()=>version!==renderVersion || (!previews && (background!==backgroundVersion || readerBusy()));
-    const steps = (previews && !R.spread?[1,-1,2,3,4]:[1,-1]).map(n=>n*(dir<0?-1:1));
+    const steps = (previews && !R.spread?(isOfflineBook()?[1,-1,2,3,4,-2,5,6]:[1,-1,2,3,4]):[1,-1]).map(n=>n*(dir<0?-1:1));
     const queue=[];
     for(const step of steps){
       let from=R.page;
@@ -591,7 +683,8 @@ const PageStore = (()=>{
             canvas.width = 0; canvas.height = 0; return;
           }
           const old = view.canvas;
-          view.canvas = canvas; view.density = density; view.preview = false; view.viewport = vp; view.scale = scale;
+          view.canvas = canvas; view.density = density; view.preview = false; view.isHd = true; view.viewport = vp; view.scale = scale;
+          if(offline && R.doc?.getHdUrl) OfflineBooks.cacheHdFromPage(R.book.id, R.doc.getHdUrl(n), page);
           if(!old.isConnected){ old.width = 0; old.height = 0; }
           trim();
         }catch(error){
@@ -1065,7 +1158,7 @@ function placePop(pop, rect){
   pop.style.left = Math.max(8, Math.min(left, st.width - w - 8)) + 'px';
   pop.style.top = top + 'px';
 }
-const hidePops = () => { $('#page-badge').setAttribute('aria-expanded', 'false'); $('#btn-note-pages').setAttribute('aria-expanded', 'false'); $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); $('#note-pages-pop').classList.remove('is-on'); };
+const hidePops = () => { $('#page-badge').setAttribute('aria-expanded', 'false'); $('#btn-note-pages').setAttribute('aria-expanded', 'false'); $('#ink-color-custom')?.setAttribute('aria-expanded', 'false'); $('#sel-pop').classList.remove('is-on'); $('#mark-pop').classList.remove('is-on'); $('#page-pop').classList.remove('is-on'); $('#note-pages-pop').classList.remove('is-on'); $('#color-pop')?.classList.remove('is-on'); };
 
 function onSelectionEnd(){
   const s = selectionRects();
@@ -1361,6 +1454,8 @@ function syncInkColorSelection(){
   customButton.classList.toggle('is-on', custom);
   $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b =>
     b.classList.toggle('is-on', b.dataset.c === R.color));
+  $('#cp-grid')?.querySelectorAll('.cp-swatch').forEach(b =>
+    b.classList.toggle('is-on', b.dataset.hex === R.color));
 }
 
 function setTool(t){
@@ -1684,14 +1779,43 @@ $('#btn-spread').onclick = () => {
 };
 
 /* palette Pencil */
-$('#btn-ink').onclick = () => {
+const EXTRA_COLORS = [
+  '#18181b', '#0a6cff', '#1e3a8a', '#e11d48', '#ff6b6b', '#f97316',
+  '#ffd83d', '#10b981', '#5fd67f', '#69b6ff', '#7c3aed', '#ff8fb4'
+];
+{
+  const cpGrid = $('#cp-grid');
+  if (cpGrid) {
+    for (const hex of EXTRA_COLORS) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'cp-swatch';
+      sw.dataset.hex = hex;
+      sw.style.background = hex;
+      sw.setAttribute('aria-label', `Colore ${hex}`);
+      sw.onclick = e => {
+        e.stopPropagation();
+        R.color = hex;
+        syncInkColorSelection();
+        if (!isDrawTool()) setTool(hex === '#18181b' ? 'pen' : 'hl');
+        hidePops();
+      };
+      cpGrid.appendChild(sw);
+    }
+  }
+}
+
+$('#btn-ink').onclick = e => {
+  e.stopPropagation();
+  hidePops();
   const on = $('#ink-bar').classList.toggle('is-on');
   $('#btn-ink').classList.toggle('is-on', on);
   if (!on) setTool('testo');
   else if (R.tool === 'testo') setTool('hl');
 };
-document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => { hidePops(); setTool(b.dataset.tool); });
 $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b => b.onclick = () => {
+  hidePops();
   R.color = b.dataset.c;
   syncInkColorSelection();
   if (R.color === 'nero' && R.tool === 'hl') setTool('pen');
@@ -1702,8 +1826,26 @@ function selectCustomInkColor(e){
   syncInkColorSelection();
   if (!isDrawTool()) setTool('hl');
 }
+$('#ink-color-custom').addEventListener('click', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  const pop = $('#color-pop');
+  const open = !pop.classList.contains('is-on');
+  hidePops();
+  if (open) {
+    syncInkColorSelection();
+    pop.classList.add('is-on');
+    $('#ink-color-custom').setAttribute('aria-expanded', 'true');
+  }
+});
+$('#cp-more').onclick = e => {
+  e.stopPropagation();
+  const input = $('#ink-color-input');
+  if (input.showPicker) input.showPicker();
+  else input.click();
+};
 $('#ink-color-input').addEventListener('input', selectCustomInkColor);
-$('#ink-color-input').addEventListener('change', selectCustomInkColor);
+$('#ink-color-input').addEventListener('change', e => { selectCustomInkColor(e); hidePops(); });
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
   R.size = +b.dataset.s;
   $('#ink-sizes').querySelectorAll('.size').forEach(x => x.classList.toggle('is-on', x === b));
@@ -1905,6 +2047,7 @@ function visibleRegion(slot){
 function detailCoversViewport(slot){
   const wanted=visibleRegion(slot),r=slot.detailRegion;
   if(!wanted)return true;
+  if(slot.view?.isHd && slot.view.canvas.width>=wanted.width*wanted.density*.85)return true;
   return !!(slot.detail && r && r.view===slot.view && r.density>=wanted.density*.99 &&
     r.x<=wanted.x+.5 && r.y<=wanted.y+.5 && r.x+r.width>=wanted.x+wanted.width-.5 && r.y+r.height>=wanted.y+wanted.height-.5);
 }
