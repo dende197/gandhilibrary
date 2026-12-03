@@ -76,6 +76,38 @@ async function dispatchLifecycle(worker, type) {
   const brokenWorker = createWorker({ failAddAll: true });
   await assert.rejects(dispatchLifecycle(brokenWorker, 'install'), /Required app-shell resource unavailable/);
   assert.deepEqual(brokenWorker.deleted, ['gandhilibrary-app-__BUILD_ID__']);
+
+  // Verify offline Range requests return 206 Partial Content without network fetch.
+  let networkFetched = false;
+  const pdfPayload = Buffer.from('0123456789ABCDEF');
+  const rangeResp = await new Promise((resolve, reject) => {
+    const swHandlers = {};
+    vm.runInNewContext(source, {
+      self: {
+        registration: { scope: 'https://example.test/gandhi/' },
+        addEventListener: (t, h) => { swHandlers[t] = h; },
+        clients: { async claim() {} }
+      },
+      caches: {
+        async open() { return { async match() { return null; } }; },
+        async match(url) {
+          if (String(url).endsWith('/00001.pdf')) return new Response(pdfPayload, { headers: { 'Content-Type': 'application/pdf' } });
+          return null;
+        }
+      },
+      fetch: async () => { networkFetched = true; throw new Error('offline'); },
+      Request, URL, Headers, Response
+    });
+    swHandlers.fetch({
+      request: new Request('https://example.test/gandhi/prepared/book/rev/00001.pdf', { headers: { Range: 'bytes=4-9' } }),
+      respondWith(p) { Promise.resolve(p).then(resolve, reject); }
+    });
+  });
+  assert.equal(networkFetched, false, 'cached offline section must not hit the network');
+  assert.equal(rangeResp.status, 206);
+  assert.equal(rangeResp.headers.get('Content-Range'), 'bytes 4-9/16');
+  assert.equal(await rangeResp.text(), '456789');
+
   console.log('service worker update lifecycle: ok');
 })().catch(error => {
   console.error(error);

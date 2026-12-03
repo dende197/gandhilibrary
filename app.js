@@ -438,7 +438,7 @@ const PageStore = (()=>{
     // Keep the next pages, rather than evicting them because they were prefetched first.
     const candidates=[...entries].sort((a,b)=>distance(b[1])-distance(a[1]));
     for(const [k,v] of candidates){
-      if(entries.size<=MAX_ENTRIES && pixels()<=(isOfflineBook()?32000000:MAX_PIXELS)) break;
+      if(entries.size<=MAX_ENTRIES && pixels()<=(isOfflineBook()?16000000:MAX_PIXELS)) break;
       if(SLOTS.some(slot=>slot.page && slot.view===v) || protectedKeys.has(k)) continue;
       entries.delete(k);disposeText(v);v.canvas.width=0;v.canvas.height=0;stats.evictions++;
       if(![...entries.values()].some(other=>other.page===v.page) && ![...pending.values()].some(job=>job.page===v.page))v.pdfPage?.cleanup();
@@ -451,7 +451,7 @@ const PageStore = (()=>{
       else if(!job.background || Math.abs(job.page-pages[0])>4)discard(job);
     }
   }
-  function stopBackground(){backgroundVersion++;for(const job of pending.values()) if(job.background && !job.preview) discard(job);}
+  function stopBackground(){backgroundVersion++;for(const job of pending.values()) if(job.background && (!job.preview || job.task)) discard(job);}
   function isReady(n,twoUp){
     sync();return entries.has(key(n,twoUp));
   }
@@ -474,11 +474,11 @@ const PageStore = (()=>{
         await acquire(job);check();
         let page=null,bitmap=null,turnImage=null;
         const offline=isOfflineBook();
-        if(!offline && preview && job.doc.getTurnImage){
+        if(preview && job.doc.getTurnImage){
           try{turnImage=await job.doc.getTurnImage(n);check();if(turnImage)bitmap=turnImage.image;}
           catch(error){check();}
         }
-        if(!offline && preview?.url && !bitmap){
+        if(preview?.url && !bitmap){
           try{
             const response=await fetch(preview.url,{signal:job.controller.signal});
             if(!response.ok)throw new Error('Anteprima non disponibile');
@@ -491,7 +491,7 @@ const PageStore = (()=>{
         const base=bitmap?preview:page.getViewport({scale:1});
         const scale=Math.max(.2,((stageWidth-32-(twoUp?18:0))/(twoUp?2:1))/base.width);
         const vp=page?page.getViewport({scale}):{width:base.width*scale,height:base.height*scale,scale};
-        const maxDpr=offline?3:1.5,maxPx=offline?6000000:2000000;
+        const maxDpr=offline?2.0:1.5,maxPx=offline?3500000:2000000;
         const density=bitmap?(turnImage?.width || bitmap.naturalWidth)/vp.width:Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(maxPx/(vp.width*vp.height)));
         const canvas=document.createElement('canvas');job.canvas=canvas;canvas.className='canvas';
         canvas.width=Math.floor(vp.width*density);canvas.height=Math.floor(vp.height*density);
@@ -576,7 +576,8 @@ const PageStore = (()=>{
           const stageWidth = $('#stage').clientWidth;
           const scale = Math.max(.2, ((stageWidth - 32 - (twoUp ? 18 : 0)) / (twoUp ? 2 : 1)) / page.getViewport({scale:1}).width);
           const vp = page.getViewport({scale});
-          const density = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(2000000 / (vp.width * vp.height)));
+          const offline = isOfflineBook();
+          const density = Math.min(devicePixelRatio || 1, offline ? 2.0 : 1.5, Math.sqrt((offline ? 3500000 : 2000000) / (vp.width * vp.height)));
           const canvas = document.createElement('canvas'); canvas.className = 'canvas';
           canvas.width = Math.floor(vp.width * density); canvas.height = Math.floor(vp.height * density);
           canvas.style.width = Math.floor(vp.width) + 'px'; canvas.style.height = Math.floor(vp.height) + 'px';
@@ -732,7 +733,7 @@ async function renderSpread(n, preserve = false, turn = 0){
     if(version!==renderVersion)return;
     commits.forEach(commit=>commit?.());
     renderNotePages(pages);
-    readingIdleUntil=performance.now()+180;
+    readingIdleUntil=performance.now()+(isOfflineBook()?110:180);
     PageStore.trim();
     if(preserve && oldWidth && oldHeight){
       camera.x=$('#stage').clientWidth/2-center.x*($('#spread').offsetWidth/oldWidth)*R.zoom;
@@ -798,7 +799,7 @@ function stepPage(dir){
 function trySyncSwap(pages, twoUp, dir = 1){
   if(!pages.filter(Boolean).every(p => PageStore.isReady(p, twoUp))) return false;
   ++renderVersion;
-  readingIdleUntil=performance.now()+180;pageTurning=false;
+  readingIdleUntil=performance.now()+(isOfflineBook()?110:180);pageTurning=false;
   $('#stage').setAttribute('aria-busy','false');
   PageStore.protect(pages, twoUp);
   for(let i=0;i<SLOTS.length;i++){
@@ -1356,7 +1357,7 @@ function syncInkColorSelection(){
   const custom = R.color.startsWith('#');
   if (custom) input.value = R.color;
   const customButton = $('#ink-color-custom');
-  customButton.style.backgroundColor = input.value;
+  customButton.style.setProperty('--custom-ink', custom ? R.color : '');
   customButton.classList.toggle('is-on', custom);
   $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b =>
     b.classList.toggle('is-on', b.dataset.c === R.color));
@@ -1821,7 +1822,8 @@ function stopMotion(){cancelAnimationFrame(motionFrame);motionFrame=0;pan=null;}
 function scheduleSharpen(){
   clearTimeout(sharpenTimer);
   if(document.hidden || !$('#reader').classList.contains('is-active'))return;
-  const delay=Math.max(120,readingIdleUntil-performance.now()+20,wheelBusyUntil-performance.now()+20);
+  const baseDelay=isOfflineBook()?60:120;
+  const delay=Math.max(baseDelay,readingIdleUntil-performance.now()+10,wheelBusyUntil-performance.now()+10);
   sharpenTimer=setTimeout(async()=>{
     if(readerBusy()){scheduleSharpen();return;}
     const version=renderVersion;
@@ -1896,7 +1898,7 @@ function visibleRegion(slot){
   const right=clamp((bounds.right-rect.left)/R.zoom,0,width),bottom=clamp((bounds.bottom-rect.top)/R.zoom,0,height);
   if(right<=x || bottom<=y)return null;
   // Render screen pixels at native display density, including while zoomed.
-  const maxDetailPx = isOfflineBook() ? 12000000 : 6000000;
+  const maxDetailPx = isOfflineBook() ? 8000000 : 6000000;
   const density=Math.min((devicePixelRatio||1)*R.zoom,Math.sqrt(maxDetailPx/((right-x)*(bottom-y))));
   return {x,y,width:right-x,height:bottom-y,density,zoom:R.zoom};
 }

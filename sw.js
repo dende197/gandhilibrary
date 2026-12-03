@@ -39,11 +39,32 @@ self.addEventListener('activate', e => {
   })());
 });
 
+const rangeBufferCache = new Map();
+
+async function getRangeBuffer(url, cached) {
+  let promise = rangeBufferCache.get(url);
+  if (promise) {
+    rangeBufferCache.delete(url);
+    rangeBufferCache.set(url, promise);
+    return promise;
+  }
+  promise = cached.arrayBuffer().catch(err => {
+    if (rangeBufferCache.get(url) === promise) rangeBufferCache.delete(url);
+    throw err;
+  });
+  rangeBufferCache.set(url, promise);
+  if (rangeBufferCache.size > 2) {
+    const oldest = rangeBufferCache.keys().next().value;
+    rangeBufferCache.delete(oldest);
+  }
+  return promise;
+}
+
 async function serveRange(request, cached) {
   const header = request.headers.get('range') || '';
   const match = /bytes=(\d+)-(\d*)/i.exec(header);
   if (!match) return cached;
-  const buf = await cached.arrayBuffer();
+  const buf = await getRangeBuffer(request.url, cached);
   const total = buf.byteLength;
   const start = Number(match[1]);
   const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
