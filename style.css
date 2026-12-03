@@ -617,11 +617,12 @@ body{font-family:var(--ui-font)}
   .reader-status,.btn-primary,
   .ink-bar,.pop,.sheet-card:not(.action-sheet),.as-group,.as-cancel,
   .focus-exit,.panel,.toast{
-    background:var(--bg-elev)!important;
+    background:var(--bg)!important;
     background-image:none!important;
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-    box-shadow:none!important;border:1px solid var(--hair)!important;
+    box-shadow:none!important;border:none!important;
   }
+  #color-pop,#whats-new .wn-card{background:var(--bg-elev)!important;border:1px solid var(--hair)!important}
   .wn-close{background:var(--accent)!important;color:#08080a!important;border:none!important}
   #r-top{box-shadow:none}
   .btn-round{background:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 3px rgba(0,0,0,.3)}
