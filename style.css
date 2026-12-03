@@ -32,6 +32,29 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 :focus-visible{outline:2.5px solid var(--accent);outline-offset:2px;border-radius:6px}
 [hidden]{display:none!important}
 
+/* Splash di avvio */
+.app-splash{
+  position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
+  background:var(--bg);transition:opacity .24s ease-out;
+}
+.app-splash.is-done{opacity:0;pointer-events:none}
+.splash-inner{display:flex;flex-direction:column;align-items:center;gap:14px}
+.splash-mark{
+  width:52px;height:52px;display:flex;align-items:flex-end;justify-content:center;gap:6px;
+  padding-bottom:6px;border-bottom:3px solid var(--accent);border-radius:3px;
+}
+.splash-mark i{display:block;border-radius:3px;background:var(--accent)}
+.splash-mark i:nth-child(1){width:12px;height:38px}
+.splash-mark i:nth-child(2){width:11px;height:31px}
+.splash-mark i:nth-child(3){width:10px;height:24px;background:var(--gold)}
+.splash-title{font:700 28px/1.1 var(--ui-font);letter-spacing:-.04em;color:var(--ink)}
+.splash-bar{width:120px;height:3px;border-radius:99px;background:var(--fill);overflow:hidden}
+.splash-bar i{
+  display:block;width:45%;height:100%;border-radius:99px;background:var(--accent);
+  animation:splash-slide 1s ease-in-out infinite alternate;
+}
+@keyframes splash-slide{from{transform:translateX(-10%)}to{transform:translateX(130%)}}
+
 .screen{position:fixed;inset:0;display:none;flex-direction:column}
 .screen.is-active{display:flex}
 

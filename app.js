@@ -332,7 +332,7 @@ function renderBookGrid(grid, list){
       const img = new Image();
       const local=!!b.cover;
       img.src = local?URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover):b.coverUrl;
-      img.alt = `Copertina di ${b.title}`;img.loading='lazy';img.decoding='async';
+      img.alt = `Copertina di ${b.title}`;img.loading='eager';img.decoding='async';
       img.onerror=()=>{if(local)URL.revokeObjectURL(img.src);img.remove();fallback();};
       img.onload = () => {if(local)URL.revokeObjectURL(img.src);};
       cover.appendChild(img);
@@ -442,6 +442,7 @@ for(const method of ['put','del','delBook']){
   };
 }
 async function addFiles(files){
+  dismissSplash();
   if(importing){toast('Importazione già in corso');return;}
   importing=true;$('#btn-add').disabled=true;$('#btn-add-empty').disabled=true;
   try{
@@ -792,6 +793,7 @@ function releaseBook(){
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
 }
 async function openBook(id){
+  dismissSplash();
   releaseBook();const version=openingVersion;openingBook=true;
   let task;
   try{
@@ -2246,7 +2248,33 @@ document.addEventListener('drop', e => {
 document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpen();else scheduleSharpen();});
 syncInkColorSelection();
 setTool('testo');
-{
+let splashDismissed = false;
+function dismissSplash(){
+  if (splashDismissed) return;
+  splashDismissed = true;
+  const splash = $('#app-splash');
+  if (!splash) return;
+  splash.classList.add('is-done');
+  setTimeout(() => splash.remove(), 260);
+}
+function waitForShelfCovers(timeoutMs = 1800){
+  const imgs = [...document.querySelectorAll('#catalog-grid img, #grid img')];
+  if (!imgs.length) return Promise.resolve();
+  const ready = imgs.map(img => {
+    const done = img.complete
+      ? Promise.resolve()
+      : new Promise(resolve => {
+          img.addEventListener('load', resolve, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        });
+    return done.then(() => img.decode?.().catch(() => {}));
+  });
+  return Promise.race([
+    Promise.allSettled(ready),
+    new Promise(resolve => setTimeout(resolve, timeoutMs))
+  ]);
+}
+const showWhatsNewIfNeeded = (() => {
   const sheet = $('#whats-new'), closeBtn = $('#wn-close');
   const closeWhatsNew = () => {
     if (!sheet) return;
@@ -2259,6 +2287,9 @@ setTool('testo');
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) closeWhatsNew();
     });
+  }
+  return () => {
+    if (!sheet || !closeBtn) return;
     const SEEN_BUILD_KEY = 'scaffale.seenBuild';
     const isProdBuild = BUILD_INFO.id && !/^__BUILD_.+__$/.test(BUILD_INFO.id);
     if (isProdBuild && $('#library').classList.contains('is-active')) {
@@ -2270,9 +2301,19 @@ setTool('testo');
         }
       } catch {}
     }
+  };
+})();
+(async () => {
+  try {
+    await loadLibrary();
+    await waitForShelfCovers();
+  } catch {
+    toast('Impossibile caricare la libreria');
+  } finally {
+    dismissSplash();
+    showWhatsNewIfNeeded();
   }
-}
-loadLibrary().catch(()=>toast('Impossibile caricare la libreria'));
+})();
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false, reloadPending = false, registration = null;
