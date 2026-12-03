@@ -35,6 +35,13 @@ const catalog = () => catalogPromise ||= fetch('library/catalog.json').then(r=>{
 /* ---------------- Download offline (singolo libro) ---------------- */
 const OfflineBooks = (() => {
   const PREFIX = 'scaffale-offline-';
+  const DOWNLOAD_SVG = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
+  const DONE_SVG = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
+  const canOffscreen = typeof OffscreenCanvas === 'function' && typeof OffscreenCanvas.prototype.convertToBlob === 'function';
+  const makeHdCanvas = () => canOffscreen ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+  const encodeHdBlob = canvas => canOffscreen
+    ? canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 })
+    : new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
   const ready = new Set();
   const hdReady = new Set();
   const active = new Map(); // id -> { controller, pct }
@@ -43,17 +50,16 @@ const OfflineBooks = (() => {
   async function sync() {
     if (!('caches' in window)) return;
     try {
-      const keys = await caches.keys();
+      const keys = (await caches.keys()).filter(k => k.startsWith(PREFIX));
       ready.clear();
       hdReady.clear();
-      for (const k of keys) {
-        if (!k.startsWith(PREFIX)) continue;
+      await Promise.all(keys.map(async k => {
         const id = k.slice(PREFIX.length);
         ready.add(id);
         const c = await caches.open(k);
         const reqs = await c.keys();
         if (reqs.some(r => r.url.endsWith('/hd/ready.json'))) hdReady.add(id);
-      }
+      }));
     } catch {}
   }
   const has = id => ready.has(id);
@@ -61,7 +67,7 @@ const OfflineBooks = (() => {
   const progress = id => active.get(id)?.pct ?? null;
 
   async function saveHdBlob(cache, hdUrl, canvas) {
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    const blob = await encodeHdBlob(canvas);
     if (!blob) return;
     await cache.put(hdUrl, new Response(blob, {
       headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(blob.size) }
@@ -74,9 +80,9 @@ const OfflineBooks = (() => {
       const cache = await caches.open(keyFor(bookId));
       if (await cache.match(hdUrl)) return;
       const baseVp = page.getViewport({ scale: 1 });
-      const scale = Math.min(1050 / baseVp.width, Math.sqrt(1650000 / (baseVp.width * baseVp.height)), 2.5);
+      const scale = Math.min(880 / baseVp.width, Math.sqrt(1150000 / (baseVp.width * baseVp.height)), 2.0);
       const vp = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
+      const canvas = makeHdCanvas();
       canvas.width = Math.max(1, Math.floor(vp.width));
       canvas.height = Math.max(1, Math.floor(vp.height));
       const ctx = canvas.getContext('2d', { alpha: false });
@@ -90,24 +96,20 @@ const OfflineBooks = (() => {
 
   function paintButton(btn, id) {
     const pct = progress(id), done = has(id), hd = hasHd(id);
-    btn.classList.toggle('is-busy', pct !== null || (done && !hd));
+    btn.classList.toggle('is-busy', pct !== null);
     btn.classList.toggle('is-done', done && hd && pct === null);
     if (pct !== null) {
       btn.textContent = `${pct}%`;
       btn.title = 'Annulla download offline';
       btn.setAttribute('aria-label', `Download ${pct}%, tocca per annullare`);
     } else if (done && hd) {
-      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
-      btn.title = 'Disponibile offline in HD (tocca per gestire)';
-      btn.setAttribute('aria-label', 'Disponibile offline in HD');
-    } else if (done) {
-      btn.textContent = 'HD';
-      btn.title = 'Tocca per ottimizzare in HD offline';
-      btn.setAttribute('aria-label', 'Ottimizza in HD offline');
+      btn.innerHTML = DONE_SVG;
+      btn.title = 'Disponibile offline (tocca per gestire)';
+      btn.setAttribute('aria-label', 'Disponibile offline');
     } else {
-      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>';
-      btn.title = 'Scarica per lettura offline HD';
-      btn.setAttribute('aria-label', 'Scarica offline HD');
+      btn.innerHTML = DOWNLOAD_SVG;
+      btn.title = 'Scarica per lettura offline';
+      btn.setAttribute('aria-label', 'Scarica offline');
     }
   }
 
@@ -124,6 +126,7 @@ const OfflineBooks = (() => {
   async function remove(id) {
     cancel(id);
     ready.delete(id);
+    hdReady.delete(id);
     if ('caches' in window) await caches.delete(keyFor(id));
     updateCardUI(id);
     renderGrid();
@@ -140,85 +143,147 @@ const OfflineBooks = (() => {
     active.set(b.id, { controller, pct: 0 });
     updateCardUI(b.id);
     toast(`Scarico ${b.title} offline…`);
-    let hdTask = null;
+    const workers = [], activeDocs = new Set();
     try {
       await navigator.storage?.persist?.().catch(() => {});
       const base = new URL(b.prepared, location.href);
       const res = await fetch(base, { signal: controller.signal });
       if (!res.ok) throw new Error('Manifest non disponibile');
       const manifest = await res.clone().json();
-      const urls = [base.href];
+      const urls = [];
       if (b.coverUrl) urls.push(new URL(b.coverUrl, location.href).href);
       if (manifest.search) urls.push(new URL(manifest.search, base).href);
       for (const s of manifest.sections || []) urls.push(new URL(s.url, base).href);
       for (const t of manifest.turnSheets || []) urls.push(new URL(t.url, base).href);
 
       const cache = await caches.open(keyFor(b.id));
+      const existingUrls = new Set((await cache.keys()).map(r => r.url));
       await cache.put(base.href, res);
-      const pendingUrls = urls.slice(1);
-      let doneCount = 1, nextIdx = 0;
       const setPct = pct => {
         const job = active.get(b.id);
         if (job && pct !== job.pct) { job.pct = pct; updateCardUI(b.id); }
       };
-      const worker = async () => {
-        while (nextIdx < pendingUrls.length) {
-          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-          const u = pendingUrls[nextIdx++];
-          if (!(await cache.match(u))) {
+
+      const pendingUrls = urls.filter(u => !existingUrls.has(u));
+      let doneCount = urls.length - pendingUrls.length, nextIdx = 0;
+      if (pendingUrls.length) {
+        const netWorker = async () => {
+          while (nextIdx < pendingUrls.length) {
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            const u = pendingUrls[nextIdx++];
             const r = await fetch(u, { signal: controller.signal });
             if (!r.ok) throw new Error('Errore download risorsa');
             await cache.put(u, r);
+            existingUrls.add(u);
+            doneCount++;
+            setPct(Math.min(25, Math.round((doneCount / Math.max(1, urls.length)) * 25)));
           }
-          doneCount++;
-          setPct(Math.min(40, Math.round((doneCount / urls.length) * 40)));
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(4, pendingUrls.length) }, worker));
-
-      // Pre-render all pages as hardware-decoded crisp HD JPEGs (~1050px) so fast scrolling has zero blur or PDF lag.
-      hdTask = preparedBookTask(b.prepared);
-      const doc = await hdTask.promise;
-      const total = doc.numPages, start = Math.max(1, Math.min(total, b.page || 1));
-      const order = [];
-      for (let p = start; p <= total; p++) order.push(p);
-      for (let p = start - 1; p >= 1; p--) order.push(p);
-      const offCanvas = document.createElement('canvas');
-      const ctx = offCanvas.getContext('2d', { alpha: false });
-      let hdDone = 0;
-      for (const p of order) {
-        if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-        const hdUrl = doc.getHdUrl(p);
-        if (!(await cache.match(hdUrl))) {
-          const page = await doc.getPage(p);
-          try {
-            const baseVp = page.getViewport({ scale: 1 });
-            const scale = Math.min(1050 / baseVp.width, Math.sqrt(1650000 / (baseVp.width * baseVp.height)), 2.5);
-            const vp = page.getViewport({ scale });
-            offCanvas.width = Math.max(1, Math.floor(vp.width));
-            offCanvas.height = Math.max(1, Math.floor(vp.height));
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
-            await page.render({ canvasContext: ctx, viewport: vp }).promise;
-            await saveHdBlob(cache, hdUrl, offCanvas);
-          } finally { page.cleanup(); }
-        }
-        hdDone++;
-        setPct(Math.min(99, 40 + Math.round((hdDone / total) * 60)));
-        if (hdDone % 2 === 0) await new Promise(r => setTimeout(r, 0));
+        };
+        await Promise.all(Array.from({ length: Math.min(6, pendingUrls.length) }, netWorker));
+      } else {
+        setPct(25);
       }
-      await cache.put(new URL('hd/ready.json', base).href, new Response('1', { headers: { 'Content-Type': 'text/plain' } }));
-      offCanvas.width = 0; offCanvas.height = 0;
-      await hdTask.destroy(); hdTask = null;
 
+      // Render cached PDF sections in parallel directly from ArrayBuffer (zero SW/Range roundtrips).
+      const hdUrlFor = p => new URL(`hd/${String(p).padStart(5, '0')}.jpg`, base).href;
+      const sections = manifest.sections || [];
+      const startPage = Math.max(1, Math.min(manifest.pages, b.page || 1));
+      let startSecIdx = sections.findIndex(s => startPage >= s.first && startPage < s.first + s.count);
+      if (startSecIdx < 0) startSecIdx = 0;
+      const secOrder = [];
+      for (let i = startSecIdx; i < sections.length; i++) secOrder.push(sections[i]);
+      for (let i = startSecIdx - 1; i >= 0; i--) secOrder.push(sections[i]);
+
+      let hdDone = 0;
+      const pendingSections = [];
+      for (const s of secOrder) {
+        let missing = false;
+        for (let p = s.first; p < s.first + s.count; p++) {
+          if (existingUrls.has(hdUrlFor(p))) hdDone++;
+          else missing = true;
+        }
+        if (missing) pendingSections.push(s);
+      }
+
+      if (pendingSections.length) {
+        const workerTotal = Math.min(pendingSections.length, (navigator.hardwareConcurrency || 4) >= 6 ? 3 : 2);
+        let secCursor = 0, lastPaint = 0;
+        const hdWorker = async () => {
+          const pdfWorker = new pdfjsLib.PDFWorker();
+          workers.push(pdfWorker);
+          const pool = [makeHdCanvas(), makeHdCanvas()];
+          let poolIdx = 0, pendingWrite = null;
+          try {
+            while (secCursor < pendingSections.length) {
+              if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+              const sec = pendingSections[secCursor++];
+              const secRes = await cache.match(new URL(sec.url, base).href);
+              if (!secRes) throw new Error('Sezione PDF mancante');
+              const buf = await secRes.arrayBuffer();
+              if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+              const docTask = pdfjsLib.getDocument({ data: buf, worker: pdfWorker, isEvalSupported: false });
+              activeDocs.add(docTask);
+              try {
+                const secDoc = await docTask.promise;
+                for (let offset = 0; offset < sec.count; offset++) {
+                  if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                  const p = sec.first + offset;
+                  const hdUrl = hdUrlFor(p);
+                  if (existingUrls.has(hdUrl)) continue;
+                  const page = await secDoc.getPage(offset + 1);
+                  const cvs = pool[poolIdx++ & 1];
+                  try {
+                    const baseVp = page.getViewport({ scale: 1 });
+                    const scale = Math.min(880 / baseVp.width, Math.sqrt(1150000 / (baseVp.width * baseVp.height)), 2.0);
+                    const vp = page.getViewport({ scale });
+                    cvs.width = Math.max(1, Math.floor(vp.width));
+                    cvs.height = Math.max(1, Math.floor(vp.height));
+                    const ctx = cvs.getContext('2d', { alpha: false });
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(0, 0, cvs.width, cvs.height);
+                    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                  } finally { page.cleanup(); }
+                  if (pendingWrite) await pendingWrite;
+                  pendingWrite = (async () => {
+                    const blob = await encodeHdBlob(cvs);
+                    if (blob && !controller.signal.aborted) {
+                      await cache.put(hdUrl, new Response(blob, {
+                        headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(blob.size) }
+                      }));
+                      existingUrls.add(hdUrl);
+                    }
+                    hdDone++;
+                    const now = performance.now();
+                    if (now - lastPaint > 120) {
+                      lastPaint = now;
+                      setPct(Math.min(99, 25 + Math.round((hdDone / manifest.pages) * 75)));
+                    }
+                  })();
+                }
+              } finally {
+                activeDocs.delete(docTask);
+                await docTask.destroy().catch(() => {});
+              }
+            }
+            if (pendingWrite) await pendingWrite;
+          } finally {
+            for (const c of pool) { c.width = 0; c.height = 0; }
+            pdfWorker.destroy();
+          }
+        };
+        await Promise.all(Array.from({ length: workerTotal }, hdWorker));
+      }
+
+      await cache.put(new URL('hd/ready.json', base).href, new Response('1', { headers: { 'Content-Type': 'text/plain' } }));
       active.delete(b.id);
       ready.add(b.id);
       hdReady.add(b.id);
       updateCardUI(b.id);
       renderGrid();
-      toast(`${b.title} pronto offline in HD`);
+      toast(`${b.title} pronto offline`);
     } catch (err) {
-      hdTask?.destroy().catch(() => {});
+      for (const d of activeDocs) d.destroy().catch(() => {});
+      for (const w of workers) w.destroy();
       active.delete(b.id);
       if (!ready.has(b.id)) await caches.delete(keyFor(b.id)).catch(() => {});
       updateCardUI(b.id);
@@ -294,8 +359,8 @@ function renderBookGrid(grid, list){
     const h = document.createElement('h3'); h.textContent = b.title;
     const sub = document.createElement('p');
     const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
-    sub.textContent = (b.included && OfflineBooks.has(b.id))
-      ? `${baseSub} · ${OfflineBooks.hasHd(b.id) ? 'Offline HD' : 'Offline'}`
+    sub.textContent = (b.included && OfflineBooks.has(b.id) && OfflineBooks.hasHd(b.id))
+      ? `${baseSub} · Offline`
       : baseSub;
     card.append(cover, h, sub);
     card.onclick = () => openBook(b.id);
@@ -325,7 +390,7 @@ function openBookSheet(b){
       offBtn.textContent = 'Rimuovi download offline';
       offBtn.classList.add('as-danger');
     } else {
-      offBtn.textContent = mb ? `Scarica offline HD (~${mb} MB)` : 'Scarica offline HD';
+      offBtn.textContent = mb ? `Scarica offline (~${mb} MB)` : 'Scarica offline';
       offBtn.classList.remove('as-danger');
     }
   } else {
@@ -2247,6 +2312,6 @@ if ('serviceWorker' in navigator) {
     });
     window.addEventListener('focus',checkForUpdates);
     setInterval(checkForUpdates,60*60*1000);
-    setInterval(()=>{applyWaitingUpdate();reloadWhenSafe();},3000);
+    setInterval(()=>{if(registration?.waiting || reloadPending){applyWaitingUpdate();reloadWhenSafe();}},3000);
   }).catch(error=>console.error('Registrazione Service Worker non riuscita:',error));
 }

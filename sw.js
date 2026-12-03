@@ -2,7 +2,7 @@ const BUILD_ID = '__BUILD_ID__';
 const V = `gandhilibrary-app-${BUILD_ID}`;
 const OFFLINE_PREFIX = 'scaffale-offline-';
 const SHELL = [
-  './', './index.html', './style.css', './ipod.css', './app.js', './ipod.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
+  './', './index.html', './style.css', './app.js', './book-storage.js', './prepared-book.js', './book-navigation.js', './library/catalog.json', './manifest.webmanifest',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable.png',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
@@ -53,7 +53,7 @@ async function getRangeBuffer(url, cached) {
     throw err;
   });
   rangeBufferCache.set(url, promise);
-  if (rangeBufferCache.size > 2) {
+  if (rangeBufferCache.size > 6) {
     const oldest = rangeBufferCache.keys().next().value;
     rangeBufferCache.delete(oldest);
   }
