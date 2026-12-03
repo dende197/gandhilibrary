@@ -2260,7 +2260,7 @@ setTool('testo');
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) closeWhatsNew();
     });
     const SEEN_BUILD_KEY = 'scaffale.seenBuild';
-    const isProdBuild = BUILD_INFO.id && BUILD_INFO.id !== '__BUILD_ID__';
+    const isProdBuild = BUILD_INFO.id && !/^__BUILD_.+__$/.test(BUILD_INFO.id);
     if (isProdBuild && $('#library').classList.contains('is-active')) {
       try {
         if (localStorage.getItem(SEEN_BUILD_KEY) !== BUILD_INFO.id) {
