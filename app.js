@@ -410,6 +410,7 @@ $('#as-offline').onclick = async () => {
 };
 $('#as-rename').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
+  if (!b || b.included) return;
   const t = prompt('Nuovo titolo', b.title);
   if (t && t.trim()){
     b.title = t.trim();
@@ -420,6 +421,7 @@ $('#as-rename').onclick = async () => {
 };
 $('#as-delete').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
+  if (!b || b.included) return;
   await DB.delBook(b.id);
   toast('Libro eliminato');
   if (R.book && R.book.id === b.id) $('#btn-back').click();
@@ -1513,10 +1515,15 @@ function updateFingerDrawClass(){
 function syncInkColorSelection(){
   const input = $('#ink-color-input');
   const custom = R.color.startsWith('#');
+  const hexVal = colorValue(R.color).toUpperCase();
   if (custom) input.value = R.color;
   const customButton = $('#ink-color-custom');
   customButton.style.setProperty('--custom-ink', custom ? R.color : '');
   customButton.classList.toggle('is-on', custom);
+  const hexEl = $('#cp-hex');
+  if (hexEl) hexEl.textContent = hexVal;
+  const moreDot = $('#cp-more-dot');
+  if (moreDot) moreDot.style.background = custom ? R.color : '';
   $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b =>
     b.classList.toggle('is-on', b.dataset.c === R.color));
   $('#cp-grid')?.querySelectorAll('.cp-swatch').forEach(b =>
@@ -1845,8 +1852,9 @@ $('#btn-spread').onclick = () => {
 
 /* palette Pencil */
 const EXTRA_COLORS = [
-  '#18181b', '#0a6cff', '#1e3a8a', '#e11d48', '#ff6b6b', '#f97316',
-  '#ffd83d', '#10b981', '#5fd67f', '#69b6ff', '#7c3aed', '#ff8fb4'
+  '#18181b', '#475569', '#0a6cff', '#1e3a8a', '#0891b2', '#0f766e',
+  '#10b981', '#5fd67f', '#eab308', '#ffd83d', '#f97316', '#ef4444',
+  '#e11d48', '#ec4899', '#ff8fb4', '#8b5cf6', '#6d28d9', '#78350f'
 ];
 {
   const cpGrid = $('#cp-grid');
@@ -1862,7 +1870,7 @@ const EXTRA_COLORS = [
         e.stopPropagation();
         R.color = hex;
         syncInkColorSelection();
-        if (!isDrawTool()) setTool(hex === '#18181b' ? 'pen' : 'hl');
+        if (!isDrawTool()) setTool(hex === '#18181b' || hex === '#1e3a8a' || hex === '#475569' ? 'pen' : 'hl');
         hidePops();
       };
       cpGrid.appendChild(sw);
@@ -1892,6 +1900,7 @@ function selectCustomInkColor(e){
   if (!isDrawTool()) setTool('hl');
 }
 $('#ink-color-custom').addEventListener('click', e => {
+  if (e.target === $('#ink-color-input')) return;
   e.preventDefault();
   e.stopPropagation();
   const pop = $('#color-pop');
@@ -1903,12 +1912,8 @@ $('#ink-color-custom').addEventListener('click', e => {
     $('#ink-color-custom').setAttribute('aria-expanded', 'true');
   }
 });
-$('#cp-more').onclick = e => {
-  e.stopPropagation();
-  const input = $('#ink-color-input');
-  if (input.showPicker) input.showPicker();
-  else input.click();
-};
+$('#cp-more')?.addEventListener('click', e => { e.stopPropagation(); });
+$('#ink-color-input').addEventListener('click', e => { e.stopPropagation(); });
 $('#ink-color-input').addEventListener('input', selectCustomInkColor);
 $('#ink-color-input').addEventListener('change', e => { selectCustomInkColor(e); hidePops(); });
 $('#ink-sizes').querySelectorAll('.size').forEach(b => b.onclick = () => {
@@ -2242,20 +2247,36 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpe
 syncInkColorSelection();
 setTool('testo');
 {
-  const appVersion=$('#app-version');
-  const builtAt=BUILD_INFO.builtAt==='__BUILD_DATE__'
-    ? 'sviluppo locale'
-    : new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(BUILD_INFO.builtAt));
-  appVersion.textContent=BUILD_INFO.id==='__BUILD_ID__'
-    ? `Build locale · ${builtAt}`
-    : `Build ${BUILD_INFO.id} · ${builtAt}`;
+  const sheet = $('#whats-new'), closeBtn = $('#wn-close');
+  const closeWhatsNew = () => {
+    if (!sheet) return;
+    sheet.classList.remove('is-on');
+    sheet.hidden = true;
+  };
+  if (sheet && closeBtn) {
+    closeBtn.onclick = closeWhatsNew;
+    sheet.onclick = e => { if (e.target === sheet) closeWhatsNew(); };
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && sheet.classList.contains('is-on')) closeWhatsNew();
+    });
+    const SEEN_BUILD_KEY = 'scaffale.seenBuild';
+    const isProdBuild = BUILD_INFO.id && BUILD_INFO.id !== '__BUILD_ID__';
+    if (isProdBuild && $('#library').classList.contains('is-active')) {
+      try {
+        if (localStorage.getItem(SEEN_BUILD_KEY) !== BUILD_INFO.id) {
+          localStorage.setItem(SEEN_BUILD_KEY, BUILD_INFO.id);
+          sheet.hidden = false;
+          sheet.classList.add('is-on');
+        }
+      } catch {}
+    }
+  }
 }
 loadLibrary().catch(()=>toast('Impossibile caricare la libreria'));
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false, reloadPending = false, registration = null;
-  const updateStatus=$('#app-update-status');
-  const setUpdateStatus=status=>{updateStatus.textContent=status;};
+  const setUpdateStatus = () => {};
   const isSafeToUpdate=()=>document.visibilityState==='visible' &&
     $('#library').classList.contains('is-active') &&
     !$('#reader').classList.contains('is-active') &&
