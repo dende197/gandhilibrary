@@ -22,77 +22,62 @@ function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('is-on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), 1900);
 }
-let screenAnimations = [], stageRevealAnim = null, activeHero = null, flipBackTimer = 0;
+let screenAnimations = [], stageRevealAnim = null, flipBackTimer = 0, slotCleanupTimer = 0;
 const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function clearHeroBook(){
-  if (!activeHero) return;
-  activeHero.anim?.cancel();
-  activeHero.el.remove();
-  activeHero = null;
+function clearSlotsVisual(){
+  clearTimeout(slotCleanupTimer); slotCleanupTimer = 0;
+  for (const slot of SLOTS) {
+    clearDetail(slot); slot.task?.cancel(); slot.page = 0; slot.view = null;
+    slot.canvas.width = 0; slot.canvas.height = 0; slot.text.replaceChildren();
+    slot.mark.replaceChildren(); slot.ink.replaceChildren();
+  }
 }
-const show = (screen, origin = null) => {
+const show = (screen) => {
   const lib = $('#library'), reader = $('#reader');
   const current = lib.classList.contains('is-active') ? 'library' : 'reader';
   for (const a of screenAnimations) a.cancel();
   screenAnimations = [];
-  clearHeroBook();
-  lib.classList.remove('is-leaving');
-  reader.classList.remove('is-leaving');
+  lib.classList.remove('is-leaving', 'is-entering');
+  reader.classList.remove('is-leaving', 'is-entering');
   lib.classList.toggle('is-active', screen === 'library');
   reader.classList.toggle('is-active', screen === 'reader');
   if (current === screen || prefersReducedMotion() || typeof Element.prototype.animate !== 'function') return;
 
-  const entering = screen === 'reader' ? reader : lib;
-  const leaving = screen === 'reader' ? lib : reader;
-  leaving.classList.add('is-leaving');
-
   if (screen === 'reader') {
-    const aLeave = leaving.animate(
-      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.92)' }],
-      { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+    lib.classList.add('is-leaving');
+    reader.classList.add('is-entering');
+    lib.style.zIndex = '10';
+    const aLeave = lib.animate(
+      [{ opacity: 1 }, { opacity: .6 }],
+      { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
-    const aEnter = entering.animate(
-      [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'scale(1)' }],
-      { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }
+    const aEnter = reader.animate(
+      [{ opacity: 0, transform: 'translate3d(0,18px,0) scale(.968)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }],
+      { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' }
     );
-    aLeave.onfinish = () => { leaving.classList.remove('is-leaving'); aLeave.cancel(); };
+    const done = () => {
+      lib.classList.remove('is-leaving');
+      lib.style.zIndex = '';
+      reader.classList.remove('is-entering');
+      aLeave.cancel();
+    };
+    aEnter.onfinish = done;
     screenAnimations.push(aLeave, aEnter);
-
-    if (origin?.rect && origin.rect.width > 0 && origin.src) {
-      const targetW = 156, targetH = Math.round(targetW * 1.37);
-      const tx = (innerWidth - targetW) / 2, ty = (innerHeight - targetH) / 2 - 14;
-      const sx = origin.rect.width / targetW, sy = origin.rect.height / targetH;
-      const dx = origin.rect.left + origin.rect.width / 2 - (tx + targetW / 2);
-      const dy = origin.rect.top + origin.rect.height / 2 - (ty + targetH / 2);
-      const el = document.createElement('div');
-      el.className = 'hero-book';
-      el.style.cssText = `left:${tx}px;top:${ty}px;width:${targetW}px;height:${targetH}px`;
-      const img = new Image(); img.src = origin.src; img.alt = '';
-      el.appendChild(img);
-      document.body.appendChild(el);
-      const anim = el.animate([
-        { transform: `translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})`, opacity: .98 },
-        { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 }
-      ], { duration: 340, easing: 'cubic-bezier(.18,.9,.24,1)' });
-      const ref = { el, anim };
-      activeHero = ref;
-      anim.onfinish = () => {
-        if (activeHero !== ref) return;
-        const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' });
-        ref.anim = fade;
-        fade.onfinish = () => { if (activeHero === ref) clearHeroBook(); };
-      };
-    }
   } else {
-    const aLeave = leaving.animate(
-      [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: 'translate3d(0,18px,0) scale(.88)' }],
-      { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+    reader.classList.add('is-leaving');
+    const aLeave = reader.animate(
+      [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: 'translate3d(0,20px,0) scale(.962)' }],
+      { duration: 230, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
-    const aEnter = entering.animate(
-      [{ opacity: .2, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1)' }],
-      { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' }
+    const aEnter = lib.animate(
+      [{ opacity: .82 }, { opacity: 1 }],
+      { duration: 230, easing: 'ease-out' }
     );
-    aLeave.onfinish = () => { leaving.classList.remove('is-leaving'); aLeave.cancel(); };
+    aLeave.onfinish = () => {
+      reader.classList.remove('is-leaving');
+      aLeave.cancel();
+      clearSlotsVisual();
+    };
     screenAnimations.push(aLeave, aEnter);
   }
 };
@@ -423,7 +408,6 @@ function renderBookGrid(grid, list, { flip = false, highlightId = null } = {}){
         img.src = local ? URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover) : b.coverUrl;
         img.alt = `Copertina di ${b.title}`; img.loading = 'eager'; img.decoding = 'async'; img.fetchPriority = 'high';
         img.onerror = () => { if (local) URL.revokeObjectURL(img.src); img.remove(); };
-        img.onload = () => { if (local) URL.revokeObjectURL(img.src); };
         cover.prepend(img);
       }
       let pBar = cover.querySelector('.bar-progress');
@@ -452,7 +436,6 @@ function renderBookGrid(grid, list, { flip = false, highlightId = null } = {}){
       img.src = local?URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover):b.coverUrl;
       img.alt = `Copertina di ${b.title}`;img.loading='eager';img.decoding='async';img.fetchPriority='high';
       img.onerror=()=>{if(local)URL.revokeObjectURL(img.src);img.remove();fallback();};
-      img.onload = () => {if(local)URL.revokeObjectURL(img.src);};
       cover.appendChild(img);
     } else fallback();
     if (pct > 1){
@@ -924,24 +907,20 @@ const PageStore = (()=>{
 })();
 
 let openingVersion=0,loadingBook=null,openingBook=false;
-function releaseBook(){
+function releaseBook({ keepVisual = false } = {}){
   openingBook=false;
   const savePromise = R.book
     ? DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'))
     : Promise.resolve();
   openingVersion++;renderVersion++;cancelAnimationFrame(turnFrame);turnFrame=0;clearTimeout(rs);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
-  clearHeroBook();
   stageRevealAnim?.cancel();stageRevealAnim=null;
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
   pending?.destroy().catch(()=>{});doc?.destroy().catch(()=>{});
   closePanel();hidePops();clearNotePages();clearTimeout(searchT);pan=null;pinch=null;swipeAnimation?.cancel();pageTurning=false;
-  for(const slot of SLOTS){
-    clearDetail(slot);slot.task?.cancel();slot.page=0;slot.view=null;
-    slot.canvas.width=0;slot.canvas.height=0;slot.text.replaceChildren();
-    slot.mark.replaceChildren();slot.ink.replaceChildren();
-  }
+  if (!keepVisual || prefersReducedMotion()) clearSlotsVisual();
+  else slotCleanupTimer = setTimeout(clearSlotsVisual, 300);
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
   return savePromise;
 }
@@ -951,33 +930,48 @@ async function openBook(id, sourceCard = null){
   releaseBook();const version=openingVersion;openingBook=true;
   let task;
   try{
+    const previewBook = sourceCard?._bookRef || includedBooks.find(b=>b.id===id) || books.find(b=>b.id===id);
+    if (previewBook) {
+      $('#r-title').textContent = previewBook.title;
+      $('#btn-spread').classList.remove('is-on');
+      setTool('testo'); $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
+      const coverSrc = sourceCard?.querySelector('.cover img')?.currentSrc || previewBook.coverUrl || '';
+      const rs = $('#reader-status');
+      rs.replaceChildren();
+      if (coverSrc) {
+        const wrap = document.createElement('div'); wrap.className = 'rs-cover-wrap';
+        const preview = new Image(); preview.className = 'rs-cover'; preview.alt = ''; preview.src = coverSrc;
+        wrap.appendChild(preview); rs.appendChild(wrap);
+      }
+      const label = document.createElement('div');
+      label.className = 'rs-label';
+      label.textContent = previewBook.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
+      rs.appendChild(label);
+      $('#reader').classList.add('is-loading');
+      show('reader');
+    }
+
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
     let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
     if(!b || version!==openingVersion){if(version===openingVersion)openingBook=false;return;}
-    $('#r-title').textContent=b.title;
-    $('#btn-spread').classList.remove('is-on');
-    setTool('testo');$('#ink-bar').classList.remove('is-on');$('#btn-ink').classList.remove('is-on');
-    const coverEl = sourceCard?.querySelector('.cover');
-    const coverRect = coverEl?.getBoundingClientRect?.() || null;
-    const coverSrc = coverEl?.querySelector('img')?.currentSrc || b.coverUrl || '';
-    const rs = $('#reader-status');
-    rs.replaceChildren();
-    if (coverSrc) {
-      const wrap = document.createElement('div');
-      wrap.className = 'rs-cover-wrap';
-      const preview = new Image();
-      preview.className = 'rs-cover';
-      preview.alt = '';
-      preview.src = coverSrc;
-      wrap.appendChild(preview);
-      rs.appendChild(wrap);
+    if (!previewBook) {
+      $('#r-title').textContent=b.title;
+      $('#btn-spread').classList.remove('is-on');
+      setTool('testo');$('#ink-bar').classList.remove('is-on');$('#btn-ink').classList.remove('is-on');
+      const rs = $('#reader-status');
+      rs.replaceChildren();
+      if (b.coverUrl) {
+        const wrap = document.createElement('div'); wrap.className = 'rs-cover-wrap';
+        const preview = new Image(); preview.className = 'rs-cover'; preview.alt = ''; preview.src = b.coverUrl;
+        wrap.appendChild(preview); rs.appendChild(wrap);
+      }
+      const label = document.createElement('div');
+      label.className = 'rs-label';
+      label.textContent = b.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
+      rs.appendChild(label);
+      $('#reader').classList.add('is-loading');
+      show('reader');
     }
-    const label = document.createElement('div');
-    label.className = 'rs-label';
-    label.textContent = b.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
-    rs.appendChild(label);
-    $('#reader').classList.add('is-loading');
-    show('reader', coverRect ? { rect: coverRect, src: coverSrc } : null);
     if(!b.included)b=await DB.prepareLocal(b);
     if(version!==openingVersion)return;
     R.book=bookMetadata(b);R.page=b.page||1;targetPage=R.page;R.zoom=1;R.spread=false;
@@ -999,11 +993,11 @@ async function openBook(id, sourceCard = null){
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
     if(version===openingVersion){
-      openingBook=false;$('#reader').classList.remove('is-loading');clearHeroBook();
+      openingBook=false;$('#reader').classList.remove('is-loading');
       if(!prefersReducedMotion() && typeof Element.prototype.animate==='function'){
         stageRevealAnim=$('#stage').animate(
-          [{opacity:0,transform:'scale(.95)'},{opacity:1,transform:'scale(1)'}],
-          {duration:260,easing:'cubic-bezier(.22,1,.36,1)'}
+          [{opacity:0},{opacity:1}],
+          {duration:190,easing:'ease-out'}
         );
         stageRevealAnim.onfinish=()=>{stageRevealAnim=null;};
       }
@@ -1987,7 +1981,7 @@ $('#library-scroll').addEventListener('scroll', () => {
 $('#btn-back').onclick = () => {
   clearTimeout(flipBackTimer); flipBackTimer = 0;
   const closedId = R.book?.id || null;
-  const saveDone = releaseBook();
+  const saveDone = releaseBook({ keepVisual: true });
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('library');
