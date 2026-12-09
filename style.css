@@ -56,8 +56,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 }
 @keyframes splash-slide{from{transform:translateX(-10%)}to{transform:translateX(130%)}}
 
-.screen{position:fixed;inset:0;display:none;flex-direction:column}
-.screen.is-active{display:flex}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;background:var(--bg)}
+.screen.is-active{display:flex;z-index:10}
+.screen.is-leaving{display:flex;z-index:20;pointer-events:none}
 
 /* ---------- Libreria ---------- */
 .lib-head{padding:calc(var(--safe-t) + 14px) 22px 6px;flex:0 0 auto;position:relative;z-index:5;background:transparent}
@@ -331,7 +332,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   position:absolute;z-index:40;display:none;align-items:center;gap:6px;padding:7px 9px;
   background:var(--bg-elev);border-radius:12px;box-shadow:var(--shadow);border:.5px solid var(--hair);
 }
-.pop.is-on{display:flex}
+.pop.is-on{display:flex;animation:popIn .15s cubic-bezier(.2,.9,.3,1)}
+.color-pop.is-on,.page-pop.is-on{animation:popCenterIn .15s cubic-bezier(.2,.9,.3,1)}
+.note-pages-pop.is-on{display:flex;animation:popIn .15s cubic-bezier(.2,.9,.3,1)}
 .swatch{width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(0,0,0,.12)}
 .swatch[data-c=giallo]{background:var(--hl-giallo)}
 .swatch[data-c=verde]{background:var(--hl-verde)}
@@ -370,7 +373,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 /* ---------- Sheet nota / azioni libro ---------- */
 .sheet{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
   padding:20px;background:rgba(0,0,0,.35)}
-.sheet.is-on{display:flex}
+.sheet.is-on{display:flex;animation:fadeIn .18s ease-out}
+.sheet.is-on .sheet-card:not(.action-sheet){animation:sheetIn .22s cubic-bezier(.22,1,.36,1)}
+.sheet.sheet-bottom.is-on .action-sheet{animation:sheetSlideUp .22s cubic-bezier(.22,1,.36,1)}
 .sheet.sheet-bottom{align-items:flex-end;padding-bottom:calc(var(--safe-b) + 16px)}
 .sheet-card{width:min(440px,100%);background:var(--bg-elev);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
 .note-quote{margin:0 0 12px;font-size:14px;color:var(--ink-2);padding-left:10px;border-left:3px solid var(--hl-giallo);
@@ -461,8 +466,18 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .shelf-section .grid{flex:none;overflow:visible;padding-bottom:24px;margin:0}
 .shelf-section .card{min-width:0}
 .shelf-section .cover{width:100%}
-#reader-status{display:none;position:absolute;top:45%;left:24px;right:24px;text-align:center;color:var(--ink-2);font-size:15px}
-#reader.is-loading #reader-status{display:block}
+#reader-status{display:none;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px;text-align:center;color:var(--ink-2);font-size:14px;pointer-events:none}
+#reader.is-loading #reader-status{display:flex}
+.rs-cover-wrap{width:116px;aspect-ratio:1/1.37;border-radius:6px 10px 10px 6px;overflow:hidden;box-shadow:var(--shadow);background:var(--bg-elev)}
+.rs-cover{width:100%;height:100%;object-fit:cover;display:block}
+.rs-label{font-weight:500;letter-spacing:-.01em}
+.grid.is-sorting{animation:gridSettle .18s ease-out}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{from{opacity:0;transform:translateY(5px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes popCenterIn{from{opacity:0;transform:translateX(-50%) translateY(6px) scale(.96)}to{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+@keyframes sheetIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes sheetSlideUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+@keyframes gridSettle{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 #reader.is-loading #stage,#reader.is-loading .reader-status{visibility:hidden}
 
 .chapter-action { display:block; width:100%; padding:13px 16px; margin:8px 0; text-align:left; color:var(--accent); background:var(--fill); border:0; border-radius:10px; font:inherit; cursor:pointer; }
