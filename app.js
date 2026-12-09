@@ -22,13 +22,20 @@ function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('is-on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), 1900);
 }
-let screenAnimations = [], stageRevealAnim = null;
+let screenAnimations = [], stageRevealAnim = null, activeHero = null, flipBackTimer = 0;
 const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const show = (screen, originRect = null) => {
+function clearHeroBook(){
+  if (!activeHero) return;
+  activeHero.anim?.cancel();
+  activeHero.el.remove();
+  activeHero = null;
+}
+const show = (screen, origin = null) => {
   const lib = $('#library'), reader = $('#reader');
   const current = lib.classList.contains('is-active') ? 'library' : 'reader';
   for (const a of screenAnimations) a.cancel();
   screenAnimations = [];
+  clearHeroBook();
   lib.classList.remove('is-leaving');
   reader.classList.remove('is-leaving');
   lib.classList.toggle('is-active', screen === 'library');
@@ -40,29 +47,50 @@ const show = (screen, originRect = null) => {
   leaving.classList.add('is-leaving');
 
   if (screen === 'reader') {
-    let dx = 0, dy = 0;
-    if (originRect && originRect.width > 0) {
-      dx = Math.max(-80, Math.min(80, (originRect.left + originRect.width / 2 - innerWidth / 2) * 0.18));
-      dy = Math.max(-80, Math.min(80, (originRect.top + originRect.height / 2 - innerHeight / 2) * 0.18));
-    }
     const aLeave = leaving.animate(
-      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.965)' }],
-      { duration: 210, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.92)' }],
+      { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
     const aEnter = entering.animate(
-      [{ opacity: 0, transform: `translate3d(${dx}px,${dy}px,0) scale(.94)` }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }],
-      { duration: 250, easing: 'cubic-bezier(.22,1,.36,1)' }
+      [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }
     );
     aLeave.onfinish = () => { leaving.classList.remove('is-leaving'); aLeave.cancel(); };
     screenAnimations.push(aLeave, aEnter);
+
+    if (origin?.rect && origin.rect.width > 0 && origin.src) {
+      const targetW = 156, targetH = Math.round(targetW * 1.37);
+      const tx = (innerWidth - targetW) / 2, ty = (innerHeight - targetH) / 2 - 14;
+      const sx = origin.rect.width / targetW, sy = origin.rect.height / targetH;
+      const dx = origin.rect.left + origin.rect.width / 2 - (tx + targetW / 2);
+      const dy = origin.rect.top + origin.rect.height / 2 - (ty + targetH / 2);
+      const el = document.createElement('div');
+      el.className = 'hero-book';
+      el.style.cssText = `left:${tx}px;top:${ty}px;width:${targetW}px;height:${targetH}px`;
+      const img = new Image(); img.src = origin.src; img.alt = '';
+      el.appendChild(img);
+      document.body.appendChild(el);
+      const anim = el.animate([
+        { transform: `translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})`, opacity: .98 },
+        { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 }
+      ], { duration: 340, easing: 'cubic-bezier(.18,.9,.24,1)' });
+      const ref = { el, anim };
+      activeHero = ref;
+      anim.onfinish = () => {
+        if (activeHero !== ref) return;
+        const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' });
+        ref.anim = fade;
+        fade.onfinish = () => { if (activeHero === ref) clearHeroBook(); };
+      };
+    }
   } else {
     const aLeave = leaving.animate(
-      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.965)' }],
-      { duration: 195, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+      [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: 'translate3d(0,18px,0) scale(.88)' }],
+      { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
     const aEnter = entering.animate(
-      [{ opacity: .35, transform: 'scale(.97)' }, { opacity: 1, transform: 'scale(1)' }],
-      { duration: 230, easing: 'cubic-bezier(.22,1,.36,1)' }
+      [{ opacity: .2, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' }
     );
     aLeave.onfinish = () => { leaving.classList.remove('is-leaving'); aLeave.cancel(); };
     screenAnimations.push(aLeave, aEnter);
@@ -336,12 +364,12 @@ const OfflineBooks = (() => {
   return { sync, has, hasHd, progress, paintButton, download, remove, cancel, cacheHdFromPage };
 })();
 
-async function loadLibrary(){
+async function loadLibrary(opts = {}){
   const [saved, fixed] = await Promise.all([DB.all('bookMeta'),catalog(),OfflineBooks.sync()]);
   const progress = new Map(saved.map(b=>[b.id,b]));
   books = saved.filter(b=>!b.included);
   includedBooks = fixed.map(b=>({...progress.get(b.id),...b,included:true}));
-  renderGrid();
+  renderGrid(opts);
 }
 
 function sortBooks(list){
@@ -352,24 +380,72 @@ function sortBooks(list){
   return c;
 }
 
-function renderGrid(){
-  renderBookGrid($('#catalog-grid'),includedBooks);
-  renderBookGrid($('#grid'),books);
+function renderGrid(opts = {}){
+  renderBookGrid($('#catalog-grid'),includedBooks,opts);
+  renderBookGrid($('#grid'),books,opts);
   $('#empty').classList.toggle('is-on',books.length===0);
 }
 
-function renderBookGrid(grid, list){
-  grid.querySelectorAll('img').forEach(img=>URL.revokeObjectURL(img.src));
-  grid.innerHTML = '';
+function renderBookGrid(grid, list, { flip = false, highlightId = null } = {}){
+  const canFlip = flip && !prefersReducedMotion() && typeof Element.prototype.animate === 'function';
+  const existingMap = new Map();
+  const firstRects = new Map();
+  for (const el of [...grid.children]) {
+    const id = el.dataset.bookId;
+    if (!id) continue;
+    existingMap.set(id, el);
+    if (canFlip) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0) firstRects.set(id, r);
+    }
+  }
   grid.style.display = list.length ? 'grid' : 'none';
+  const sorted = sortBooks(list);
+  const usedIds = new Set();
 
-  for (const b of sortBooks(list)){
-    const card = document.createElement('button');
-    card.className = 'card';
+  for (const b of sorted){
+    usedIds.add(b.id);
     const pct = b.pages ? Math.round((b.page || 1) / b.pages * 100) : 0;
+    const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
+    const subText = (b.included && OfflineBooks.has(b.id) && OfflineBooks.hasHd(b.id))
+      ? `${baseSub} · Offline`
+      : baseSub;
+
+    let card = existingMap.get(b.id);
+    if (card) {
+      card._bookRef = b;
+      const cover = card.querySelector('.cover');
+      const oldImg = cover.querySelector('img');
+      if (!oldImg && (b.cover || b.coverUrl)) {
+        cover.querySelector('.cover-fallback')?.remove();
+        const img = new Image();
+        const local = !!b.cover;
+        img.src = local ? URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover) : b.coverUrl;
+        img.alt = `Copertina di ${b.title}`; img.loading = 'eager'; img.decoding = 'async'; img.fetchPriority = 'high';
+        img.onerror = () => { if (local) URL.revokeObjectURL(img.src); img.remove(); };
+        img.onload = () => { if (local) URL.revokeObjectURL(img.src); };
+        cover.prepend(img);
+      }
+      let pBar = cover.querySelector('.bar-progress');
+      if (pct > 1) {
+        if (!pBar) { pBar = document.createElement('div'); pBar.className = 'bar-progress'; pBar.innerHTML = '<i></i>'; cover.appendChild(pBar); }
+        pBar.firstElementChild.style.width = `${pct}%`;
+      } else pBar?.remove();
+      const offBtn = cover.querySelector('.card-offline');
+      if (offBtn) OfflineBooks.paintButton(offBtn, b.id);
+      card.querySelector('h3').textContent = b.title;
+      card.querySelector('p').textContent = subText;
+      grid.appendChild(card);
+      continue;
+    }
+
+    card = document.createElement('button');
+    card.className = 'card';
+    card.dataset.bookId = b.id;
+    card._bookRef = b;
     const cover = document.createElement('div');
     cover.className = 'cover';
-    const fallback=()=>{const f=document.createElement('div');f.className='cover-fallback';f.textContent=b.title;cover.prepend(f);};
+    const fallback=()=>{const f=document.createElement('div');f.className='cover-fallback';f.textContent=card._bookRef.title;cover.prepend(f);};
     if (b.cover || b.coverUrl){
       const img = new Image();
       const local=!!b.cover;
@@ -393,25 +469,55 @@ function renderBookGrid(grid, list){
       OfflineBooks.paintButton(offBtn, b.id);
       offBtn.onclick = e => {
         e.stopPropagation();
-        if (OfflineBooks.has(b.id) && OfflineBooks.hasHd(b.id)) openBookSheet(b);
-        else trackOfflineOperation(() => OfflineBooks.download(b));
+        const book = card._bookRef;
+        if (OfflineBooks.has(book.id) && OfflineBooks.hasHd(book.id)) openBookSheet(book);
+        else trackOfflineOperation(() => OfflineBooks.download(book));
       };
       cover.appendChild(offBtn);
     }
     const h = document.createElement('h3'); h.textContent = b.title;
-    const sub = document.createElement('p');
-    const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
-    sub.textContent = (b.included && OfflineBooks.has(b.id) && OfflineBooks.hasHd(b.id))
-      ? `${baseSub} · Offline`
-      : baseSub;
+    const sub = document.createElement('p'); sub.textContent = subText;
     card.append(cover, h, sub);
-    card.onclick = () => openBook(b.id, card);
-    card.oncontextmenu = e => { e.preventDefault(); openBookSheet(b); };
+    card.onclick = () => openBook(card._bookRef.id, card);
+    card.oncontextmenu = e => { e.preventDefault(); openBookSheet(card._bookRef); };
     let lp;
-    card.addEventListener('touchstart', () => { lp = setTimeout(() => openBookSheet(b), 550); }, {passive:true});
+    card.addEventListener('touchstart', () => { lp = setTimeout(() => openBookSheet(card._bookRef), 550); }, {passive:true});
     ['touchend','touchmove','touchcancel'].forEach(ev =>
       card.addEventListener(ev, () => clearTimeout(lp), {passive:true}));
     grid.appendChild(card);
+  }
+
+  for (const [id, oldEl] of existingMap) {
+    if (!usedIds.has(id)) {
+      oldEl.querySelectorAll('img').forEach(img => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); });
+      oldEl.remove();
+    }
+  }
+
+  if (canFlip && firstRects.size) {
+    let shiftIdx = 0;
+    for (const card of grid.children) {
+      const id = card.dataset.bookId;
+      const first = firstRects.get(id);
+      if (!first) continue;
+      const last = card.getBoundingClientRect();
+      const dx = first.left - last.left, dy = first.top - last.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      if (id === highlightId) {
+        card.style.zIndex = '6';
+        const anim = card.animate([
+          { transform: `translate3d(${dx}px,${dy}px,0) scale(1.06)` },
+          { transform: 'translate3d(0,0,0) scale(1)' }
+        ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' });
+        anim.onfinish = () => { card.style.zIndex = ''; };
+      } else {
+        const delay = Math.min(shiftIdx++ * 12, 84);
+        card.animate([
+          { transform: `translate3d(${dx}px,${dy}px,0)` },
+          { transform: 'translate3d(0,0,0)' }
+        ], { duration: 430, delay, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+      }
+    }
   }
 }
 
@@ -820,9 +926,13 @@ const PageStore = (()=>{
 let openingVersion=0,loadingBook=null,openingBook=false;
 function releaseBook(){
   openingBook=false;
-  if(R.book)DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'));
+  const savePromise = R.book
+    ? DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'))
+    : Promise.resolve();
   openingVersion++;renderVersion++;cancelAnimationFrame(turnFrame);turnFrame=0;clearTimeout(rs);clearTimeout(dbSaveTimer);
   stopMotion();stopSharpen();cancelInk();PageStore.clear();
+  clearHeroBook();
+  stageRevealAnim?.cancel();stageRevealAnim=null;
   const pending=loadingBook;loadingBook=null;
   const doc=R.doc;R.doc=null;
   pending?.destroy().catch(()=>{});doc?.destroy().catch(()=>{});
@@ -833,11 +943,12 @@ function releaseBook(){
     slot.mark.replaceChildren();slot.ink.replaceChildren();
   }
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
+  return savePromise;
 }
 async function openBook(id, sourceCard = null){
   dismissSplash();
+  clearTimeout(flipBackTimer);flipBackTimer=0;
   releaseBook();const version=openingVersion;openingBook=true;
-  stageRevealAnim?.cancel();stageRevealAnim=null;
   let task;
   try{
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
@@ -848,16 +959,16 @@ async function openBook(id, sourceCard = null){
     setTool('testo');$('#ink-bar').classList.remove('is-on');$('#btn-ink').classList.remove('is-on');
     const coverEl = sourceCard?.querySelector('.cover');
     const coverRect = coverEl?.getBoundingClientRect?.() || null;
-    const coverImg = coverEl?.querySelector('img');
+    const coverSrc = coverEl?.querySelector('img')?.currentSrc || b.coverUrl || '';
     const rs = $('#reader-status');
     rs.replaceChildren();
-    if (coverImg?.currentSrc || b.coverUrl) {
+    if (coverSrc) {
       const wrap = document.createElement('div');
       wrap.className = 'rs-cover-wrap';
       const preview = new Image();
       preview.className = 'rs-cover';
       preview.alt = '';
-      preview.src = coverImg?.currentSrc || b.coverUrl;
+      preview.src = coverSrc;
       wrap.appendChild(preview);
       rs.appendChild(wrap);
     }
@@ -866,7 +977,7 @@ async function openBook(id, sourceCard = null){
     label.textContent = b.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
     rs.appendChild(label);
     $('#reader').classList.add('is-loading');
-    show('reader', coverRect);
+    show('reader', coverRect ? { rect: coverRect, src: coverSrc } : null);
     if(!b.included)b=await DB.prepareLocal(b);
     if(version!==openingVersion)return;
     R.book=bookMetadata(b);R.page=b.page||1;targetPage=R.page;R.zoom=1;R.spread=false;
@@ -888,11 +999,11 @@ async function openBook(id, sourceCard = null){
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
     if(version===openingVersion){
-      openingBook=false;$('#reader').classList.remove('is-loading');
+      openingBook=false;$('#reader').classList.remove('is-loading');clearHeroBook();
       if(!prefersReducedMotion() && typeof Element.prototype.animate==='function'){
         stageRevealAnim=$('#stage').animate(
-          [{opacity:0,transform:'scale(.986)'},{opacity:1,transform:'scale(1)'}],
-          {duration:190,easing:'cubic-bezier(.22,1,.36,1)'}
+          [{opacity:0,transform:'scale(.95)'},{opacity:1,transform:'scale(1)'}],
+          {duration:260,easing:'cubic-bezier(.22,1,.36,1)'}
         );
         stageRevealAnim.onfinish=()=>{stageRevealAnim=null;};
       }
@@ -1066,8 +1177,8 @@ function animateTurn(dir){
   swipeAnimation?.cancel();
   if(prefersReducedMotion())return;
   swipeAnimation=$('#zoom-frame').animate([
-    {opacity:rapid?1:.88,transform:`translate3d(${dir*(rapid?8:28)}px,0,0)`},
-    {opacity:1,transform:'translate3d(0,0,0)'}
+    {opacity:rapid?1:.78,transform:`translate3d(${dir*(rapid?10:42)}px,0,0) scale(${rapid?1:.988})`},
+    {opacity:1,transform:'translate3d(0,0,0) scale(1)'}
   ],{duration:rapid?65:165,easing:'cubic-bezier(.22,1,.36,1)'});
 }
 function triggerPageTurn(dir){
@@ -1864,23 +1975,33 @@ $('#btn-add').onclick = $('#btn-add-empty').onclick = () => $('#file-input').cli
 $('#btn-chapters').onclick=()=>{if(R.doc)openPanel('chapters');};
 $('#file-input').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 document.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
+  clearTimeout(flipBackTimer); flipBackTimer = 0;
   document.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('is-on'));
-  b.classList.add('is-on'); sort = b.dataset.sort; renderGrid();
-  document.querySelectorAll('#catalog-grid, #grid').forEach(g => {
-    g.classList.remove('is-sorting');
-    void g.offsetWidth;
-    g.classList.add('is-sorting');
-  });
+  b.classList.add('is-on'); sort = b.dataset.sort;
+  renderGrid({ flip: true });
 });
 $('#library-scroll').addEventListener('scroll', () => {
   $('.lib-head').classList.toggle('is-stuck', $('#library-scroll').scrollTop > 12);
 }, { passive:true });
 
 $('#btn-back').onclick = () => {
-  releaseBook();
+  clearTimeout(flipBackTimer); flipBackTimer = 0;
+  const closedId = R.book?.id || null;
+  const saveDone = releaseBook();
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
-  show('library'); loadLibrary().then(() => window.dispatchEvent(new Event('scaffale:idle-check')));
+  show('library');
+  const started = performance.now();
+  saveDone.finally(() => {
+    if (!$('#library').classList.contains('is-active')) return;
+    const wait = prefersReducedMotion() ? 0 : Math.max(0, 190 - (performance.now() - started));
+    flipBackTimer = setTimeout(() => {
+      flipBackTimer = 0;
+      if (!$('#library').classList.contains('is-active')) return;
+      loadLibrary({ flip: true, highlightId: closedId }).then(() =>
+        window.dispatchEvent(new Event('scaffale:idle-check')));
+    }, wait);
+  });
 };
 $('#btn-notes').onclick = () => openPanel('notes');
 $('#btn-search').onclick = () => openPanel('search');
@@ -2334,6 +2455,13 @@ function dismissSplash(){
   if (!splash) return;
   splash.classList.add('is-done');
   setTimeout(() => splash.remove(), 260);
+  if (!prefersReducedMotion() && typeof Element.prototype.animate === 'function' && $('#library').classList.contains('is-active')) {
+    const cards = [...document.querySelectorAll('#catalog-grid .card, #grid .card')].slice(0, 18);
+    cards.forEach((c, i) => c.animate(
+      [{ opacity: 0, transform: 'translate3d(0,14px,0) scale(.97)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }],
+      { duration: 320, delay: Math.min(i * 20, 200), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }
+    ));
+  }
 }
 function waitForShelfCovers(timeoutMs = 3200){
   const imgs = [...document.querySelectorAll('#catalog-grid img, #grid img')];
