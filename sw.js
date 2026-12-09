@@ -90,8 +90,8 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  // Keep non-offline large PDFs/prepared assets out of the app-shell cache.
-  if (/\.(pdf|bin)$/i.test(url.pathname) || url.pathname.includes('/prepared/')) {
+  // Keep non-offline large PDFs/prepared assets out of the app-shell cache, while caching small book covers.
+  if (/\.(pdf|bin)$/i.test(url.pathname) || (url.pathname.includes('/prepared/') && !/\/cover\.jpg$/i.test(url.pathname))) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request)));
     return;
   }

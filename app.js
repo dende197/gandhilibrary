@@ -332,7 +332,7 @@ function renderBookGrid(grid, list){
       const img = new Image();
       const local=!!b.cover;
       img.src = local?URL.createObjectURL(b.cover instanceof ArrayBuffer ? new Blob([b.cover],{type:'image/jpeg'}) : b.cover):b.coverUrl;
-      img.alt = `Copertina di ${b.title}`;img.loading='eager';img.decoding='async';
+      img.alt = `Copertina di ${b.title}`;img.loading='eager';img.decoding='async';img.fetchPriority='high';
       img.onerror=()=>{if(local)URL.revokeObjectURL(img.src);img.remove();fallback();};
       img.onload = () => {if(local)URL.revokeObjectURL(img.src);};
       cover.appendChild(img);
@@ -1804,7 +1804,7 @@ $('#btn-back').onclick = () => {
   releaseBook();
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
-  show('library'); loadLibrary();
+  show('library'); loadLibrary().then(() => window.dispatchEvent(new Event('scaffale:idle-check')));
 };
 $('#btn-notes').onclick = () => openPanel('notes');
 $('#btn-search').onclick = () => openPanel('search');
@@ -2249,6 +2249,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSharpe
 syncInkColorSelection();
 setTool('testo');
 let splashDismissed = false;
+const splashStart = performance.now();
 function dismissSplash(){
   if (splashDismissed) return;
   splashDismissed = true;
@@ -2257,7 +2258,7 @@ function dismissSplash(){
   splash.classList.add('is-done');
   setTimeout(() => splash.remove(), 260);
 }
-function waitForShelfCovers(timeoutMs = 1800){
+function waitForShelfCovers(timeoutMs = 3200){
   const imgs = [...document.querySelectorAll('#catalog-grid img, #grid img')];
   if (!imgs.length) return Promise.resolve();
   const ready = imgs.map(img => {
@@ -2276,8 +2277,15 @@ function waitForShelfCovers(timeoutMs = 1800){
 }
 const showWhatsNewIfNeeded = (() => {
   const sheet = $('#whats-new'), closeBtn = $('#wn-close');
+  const SEEN_BUILD_KEY = 'scaffale.seenBuild';
+  let seenTimer = 0, waitingVisibility = false;
+  const markSeen = () => {
+    clearTimeout(seenTimer);
+    try { localStorage.setItem(SEEN_BUILD_KEY, BUILD_INFO.id); } catch {}
+  };
   const closeWhatsNew = () => {
     if (!sheet) return;
+    markSeen();
     sheet.classList.remove('is-on');
     sheet.hidden = true;
   };
@@ -2288,25 +2296,36 @@ const showWhatsNewIfNeeded = (() => {
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) closeWhatsNew();
     });
   }
-  return () => {
+  const attempt = () => {
     if (!sheet || !closeBtn) return;
-    const SEEN_BUILD_KEY = 'scaffale.seenBuild';
     const isProdBuild = BUILD_INFO.id && !/^__BUILD_.+__$/.test(BUILD_INFO.id);
-    if (isProdBuild && $('#library').classList.contains('is-active')) {
-      try {
-        if (localStorage.getItem(SEEN_BUILD_KEY) !== BUILD_INFO.id) {
-          localStorage.setItem(SEEN_BUILD_KEY, BUILD_INFO.id);
-          sheet.hidden = false;
-          sheet.classList.add('is-on');
-        }
-      } catch {}
+    if (!isProdBuild || !$('#library').classList.contains('is-active')) return;
+    let alreadySeen = false;
+    try { alreadySeen = localStorage.getItem(SEEN_BUILD_KEY) === BUILD_INFO.id; } catch { return; }
+    if (alreadySeen) return;
+    if (document.visibilityState !== 'visible') {
+      if (!waitingVisibility) {
+        waitingVisibility = true;
+        document.addEventListener('visibilitychange', () => { waitingVisibility = false; attempt(); }, { once: true });
+      }
+      return;
     }
+    sheet.removeAttribute('hidden');
+    sheet.hidden = false;
+    sheet.classList.add('is-on');
+    clearTimeout(seenTimer);
+    seenTimer = setTimeout(() => {
+      if (document.visibilityState === 'visible' && sheet.classList.contains('is-on')) markSeen();
+    }, 1200);
   };
+  return attempt;
 })();
 (async () => {
   try {
     await loadLibrary();
-    await waitForShelfCovers();
+    await waitForShelfCovers(3200);
+    const minWait = 420 - (performance.now() - splashStart);
+    if (!splashDismissed && minWait > 0) await new Promise(r => setTimeout(r, minWait));
   } catch {
     toast('Impossibile caricare la libreria');
   } finally {
@@ -2369,9 +2388,11 @@ if ('serviceWorker' in navigator) {
     watchInstallingWorker();
     checkForUpdates();
     document.addEventListener('visibilitychange',()=>{
-      if(!document.hidden)checkForUpdates();
+      if(!document.hidden){ checkForUpdates(); showWhatsNewIfNeeded(); }
       reloadWhenSafe();
     });
+    window.addEventListener('pageshow', () => { checkForUpdates(); reloadWhenSafe(); showWhatsNewIfNeeded(); });
+    window.addEventListener('scaffale:idle-check', () => { applyWaitingUpdate(); reloadWhenSafe(); showWhatsNewIfNeeded(); });
     window.addEventListener('focus',checkForUpdates);
     setInterval(checkForUpdates,60*60*1000);
     setInterval(()=>{if(registration?.waiting || reloadPending){applyWaitingUpdate();reloadWhenSafe();}},3000);
