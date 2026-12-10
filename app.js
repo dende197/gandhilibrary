@@ -22,7 +22,7 @@ function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('is-on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), 1900);
 }
-let screenAnimations = [], stageRevealAnim = null, flipBackTimer = 0, slotCleanupTimer = 0;
+let screenAnimations = [], stageRevealAnim = null, flipBackTimer = 0, slotCleanupTimer = 0, openUiTimer = 0;
 const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function clearSlotsVisual(){
   clearTimeout(slotCleanupTimer); slotCleanupTimer = 0;
@@ -909,6 +909,8 @@ const PageStore = (()=>{
 let openingVersion=0,loadingBook=null,openingBook=false;
 function releaseBook({ keepVisual = false } = {}){
   openingBook=false;
+  clearTimeout(openUiTimer);openUiTimer=0;
+  $('#reader')?.classList.remove('is-preloading','is-loading');
   const savePromise = R.book
     ? DB.put('bookMeta',bookMetadata(R.book)).catch(()=>toast('Posizione non salvata'))
     : Promise.resolve();
@@ -924,54 +926,48 @@ function releaseBook({ keepVisual = false } = {}){
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
   return savePromise;
 }
+function prepareReaderStatus(book, coverSrc){
+  $('#r-title').textContent = book.title;
+  $('#btn-spread').classList.remove('is-on');
+  setTool('testo'); $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
+  const rs = $('#reader-status');
+  rs.replaceChildren();
+  const src = coverSrc || book.coverUrl || '';
+  if (src) {
+    const wrap = document.createElement('div'); wrap.className = 'rs-cover-wrap';
+    const preview = new Image(); preview.className = 'rs-cover'; preview.alt = ''; preview.src = src;
+    wrap.appendChild(preview); rs.appendChild(wrap);
+  }
+  const label = document.createElement('div');
+  label.className = 'rs-label';
+  label.textContent = book.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
+  rs.appendChild(label);
+}
 async function openBook(id, sourceCard = null){
   dismissSplash();
   clearTimeout(flipBackTimer);flipBackTimer=0;
   releaseBook();const version=openingVersion;openingBook=true;
-  let task;
+  let task, shown = false;
+  const revealReader = loading => {
+    clearTimeout(openUiTimer); openUiTimer = 0;
+    const reader = $('#reader');
+    reader.classList.remove('is-preloading');
+    reader.classList.toggle('is-loading', loading);
+    if (!shown) { shown = true; show('reader'); }
+  };
   try{
     const previewBook = sourceCard?._bookRef || includedBooks.find(b=>b.id===id) || books.find(b=>b.id===id);
-    if (previewBook) {
-      $('#r-title').textContent = previewBook.title;
-      $('#btn-spread').classList.remove('is-on');
-      setTool('testo'); $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
-      const coverSrc = sourceCard?.querySelector('.cover img')?.currentSrc || previewBook.coverUrl || '';
-      const rs = $('#reader-status');
-      rs.replaceChildren();
-      if (coverSrc) {
-        const wrap = document.createElement('div'); wrap.className = 'rs-cover-wrap';
-        const preview = new Image(); preview.className = 'rs-cover'; preview.alt = ''; preview.src = coverSrc;
-        wrap.appendChild(preview); rs.appendChild(wrap);
-      }
-      const label = document.createElement('div');
-      label.className = 'rs-label';
-      label.textContent = previewBook.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
-      rs.appendChild(label);
-      $('#reader').classList.add('is-loading');
-      show('reader');
-    }
+    const cardSrc = sourceCard?.querySelector('.cover img')?.currentSrc || '';
+    if (previewBook) prepareReaderStatus(previewBook, cardSrc);
+    $('#reader').classList.add('is-preloading');
+    openUiTimer = setTimeout(() => {
+      if (version === openingVersion) revealReader(true);
+    }, 240);
 
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
     let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
     if(!b || version!==openingVersion){if(version===openingVersion)openingBook=false;return;}
-    if (!previewBook) {
-      $('#r-title').textContent=b.title;
-      $('#btn-spread').classList.remove('is-on');
-      setTool('testo');$('#ink-bar').classList.remove('is-on');$('#btn-ink').classList.remove('is-on');
-      const rs = $('#reader-status');
-      rs.replaceChildren();
-      if (b.coverUrl) {
-        const wrap = document.createElement('div'); wrap.className = 'rs-cover-wrap';
-        const preview = new Image(); preview.className = 'rs-cover'; preview.alt = ''; preview.src = b.coverUrl;
-        wrap.appendChild(preview); rs.appendChild(wrap);
-      }
-      const label = document.createElement('div');
-      label.className = 'rs-label';
-      label.textContent = b.storage==='legacy'?'Ottimizzo il libro per le prossime letture…':'Apro il libro…';
-      rs.appendChild(label);
-      $('#reader').classList.add('is-loading');
-      show('reader');
-    }
+    if (!previewBook) prepareReaderStatus(b, cardSrc);
     if(!b.included)b=await DB.prepareLocal(b);
     if(version!==openingVersion)return;
     R.book=bookMetadata(b);R.page=b.page||1;targetPage=R.page;R.zoom=1;R.spread=false;
@@ -993,8 +989,10 @@ async function openBook(id, sourceCard = null){
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
     if(version===openingVersion){
-      openingBook=false;$('#reader').classList.remove('is-loading');
-      if(!prefersReducedMotion() && typeof Element.prototype.animate==='function'){
+      openingBook=false;
+      const wasSlow = shown;
+      revealReader(false);
+      if(wasSlow && !prefersReducedMotion() && typeof Element.prototype.animate==='function'){
         stageRevealAnim=$('#stage').animate(
           [{opacity:0},{opacity:1}],
           {duration:190,easing:'ease-out'}
