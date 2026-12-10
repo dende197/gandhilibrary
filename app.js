@@ -48,12 +48,12 @@ const show = (screen) => {
     reader.classList.add('is-entering');
     lib.style.zIndex = '10';
     const aLeave = lib.animate(
-      [{ opacity: 1 }, { opacity: .6 }],
-      { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+      [{ opacity: 1, transform: 'scale(1)' }, { opacity: .55, transform: 'scale(.97)' }],
+      { duration: 290, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
     const aEnter = reader.animate(
-      [{ opacity: 0, transform: 'translate3d(0,18px,0) scale(.968)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }],
-      { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' }
+      [{ opacity: 0, transform: 'translate3d(0,26px,0) scale(.96)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }],
+      { duration: 290, easing: 'cubic-bezier(.22,1,.36,1)' }
     );
     const done = () => {
       lib.classList.remove('is-leaving');
@@ -66,12 +66,12 @@ const show = (screen) => {
   } else {
     reader.classList.add('is-leaving');
     const aLeave = reader.animate(
-      [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: 'translate3d(0,20px,0) scale(.962)' }],
-      { duration: 230, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
+      [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: 'translate3d(0,26px,0) scale(.955)' }],
+      { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }
     );
     const aEnter = lib.animate(
-      [{ opacity: .82 }, { opacity: 1 }],
-      { duration: 230, easing: 'ease-out' }
+      [{ opacity: .55, transform: 'scale(.97)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 290, easing: 'cubic-bezier(.22,1,.36,1)' }
     );
     aLeave.onfinish = () => {
       reader.classList.remove('is-leaving');
@@ -461,10 +461,10 @@ function renderBookGrid(grid, list, { flip = false, highlightId = null } = {}){
     const h = document.createElement('h3'); h.textContent = b.title;
     const sub = document.createElement('p'); sub.textContent = subText;
     card.append(cover, h, sub);
-    card.onclick = () => openBook(card._bookRef.id, card);
+    let lp, lpFired = false;
+    card.onclick = () => { if (lpFired) { lpFired = false; return; } openBook(card._bookRef.id, card); };
     card.oncontextmenu = e => { e.preventDefault(); openBookSheet(card._bookRef); };
-    let lp;
-    card.addEventListener('touchstart', () => { lp = setTimeout(() => openBookSheet(card._bookRef), 550); }, {passive:true});
+    card.addEventListener('touchstart', () => { lpFired = false; lp = setTimeout(() => { lpFired = true; openBookSheet(card._bookRef); }, 550); }, {passive:true});
     ['touchend','touchmove','touchcancel'].forEach(ev =>
       card.addEventListener(ev, () => clearTimeout(lp), {passive:true}));
     grid.appendChild(card);
@@ -906,9 +906,9 @@ const PageStore = (()=>{
     snapshot:()=>({...stats,entries:entries.size,pixels:pixels(),pending:pending.size,running,queued:waiting.length,keys:[...entries.keys()],maxEntries:MAX_ENTRIES,maxPixels:MAX_PIXELS})};
 })();
 
-let openingVersion=0,loadingBook=null,openingBook=false;
+let openingVersion=0,loadingBook=null,openingBook=false,openingId=null;
 function releaseBook({ keepVisual = false } = {}){
-  openingBook=false;
+  openingBook=false;openingId=null;
   clearTimeout(openUiTimer);openUiTimer=0;
   $('#reader')?.classList.remove('is-preloading','is-loading');
   const savePromise = R.book
@@ -922,7 +922,7 @@ function releaseBook({ keepVisual = false } = {}){
   pending?.destroy().catch(()=>{});doc?.destroy().catch(()=>{});
   closePanel();hidePops();clearNotePages();clearTimeout(searchT);pan=null;pinch=null;swipeAnimation?.cancel();pageTurning=false;
   if (!keepVisual || prefersReducedMotion()) clearSlotsVisual();
-  else slotCleanupTimer = setTimeout(clearSlotsVisual, 300);
+  else slotCleanupTimer = setTimeout(clearSlotsVisual, 320);
   R.book=null;R.marks=[];R.ink=[];R.undo=[];sheetBook=null;navigationVersion++;navigation={labels:null,chapters:[],candidates:[],status:''};
   return savePromise;
 }
@@ -945,14 +945,16 @@ function prepareReaderStatus(book, coverSrc){
 }
 async function openBook(id, sourceCard = null){
   dismissSplash();
+  if (openingBook && openingId === id) return;
   clearTimeout(flipBackTimer);flipBackTimer=0;
-  releaseBook();const version=openingVersion;openingBook=true;
-  let task, shown = false;
+  releaseBook();const version=openingVersion;openingBook=true;openingId=id;
+  let task, shown = false, loadingShownAt = 0;
   const revealReader = loading => {
     clearTimeout(openUiTimer); openUiTimer = 0;
     const reader = $('#reader');
     reader.classList.remove('is-preloading');
     reader.classList.toggle('is-loading', loading);
+    if (loading && !loadingShownAt) loadingShownAt = performance.now();
     if (!shown) { shown = true; show('reader'); }
   };
   try{
@@ -962,11 +964,12 @@ async function openBook(id, sourceCard = null){
     $('#reader').classList.add('is-preloading');
     openUiTimer = setTimeout(() => {
       if (version === openingVersion) revealReader(true);
-    }, 240);
+    }, 360);
 
+    const marksInkPromise = Promise.all([DB.byBook(id), DB.byBook(id, 'ink')]);
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
     let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
-    if(!b || version!==openingVersion){if(version===openingVersion)openingBook=false;return;}
+    if(!b || version!==openingVersion){if(version===openingVersion){openingBook=false;openingId=null;}return;}
     if (!previewBook) prepareReaderStatus(b, cardSrc);
     if(!b.included)b=await DB.prepareLocal(b);
     if(version!==openingVersion)return;
@@ -984,18 +987,22 @@ async function openBook(id, sourceCard = null){
     const doc=await Promise.race([task.promise,sourceFailure]);
     if(version!==openingVersion){await doc.destroy();return;}
     R.doc=doc;loadingBook=null;R.book.pages=doc.numPages;R.book.opened=Date.now();
-    const [marks,ink]=await Promise.all([DB.byBook(id),DB.byBook(id,'ink')]);
+    const [marks,ink]=await marksInkPromise;
     if(version!==openingVersion)return;
     R.marks=marks;R.ink=ink;
     await renderSpread(R.page);
+    if(loadingShownAt && !prefersReducedMotion()){
+      const minDwell = 240 - (performance.now() - loadingShownAt);
+      if(minDwell > 0) await new Promise(r => setTimeout(r, minDwell));
+    }
     if(version===openingVersion){
-      openingBook=false;
+      openingBook=false;openingId=null;
       const wasSlow = shown;
       revealReader(false);
       if(wasSlow && !prefersReducedMotion() && typeof Element.prototype.animate==='function'){
         stageRevealAnim=$('#stage').animate(
           [{opacity:0},{opacity:1}],
-          {duration:190,easing:'ease-out'}
+          {duration:220,easing:'ease-out'}
         );
         stageRevealAnim.onfinish=()=>{stageRevealAnim=null;};
       }
@@ -1003,7 +1010,7 @@ async function openBook(id, sourceCard = null){
     }
   }catch(error){
     if(version!==openingVersion)return;
-    openingBook=false;
+    openingBook=false;openingId=null;
     releaseBook();show('library');toast('Impossibile aprire il PDF. Controlla la connessione o lo spazio disponibile.');
   }
 }
@@ -1978,22 +1985,22 @@ $('#library-scroll').addEventListener('scroll', () => {
 
 $('#btn-back').onclick = () => {
   clearTimeout(flipBackTimer); flipBackTimer = 0;
-  const closedId = R.book?.id || null;
+  const closed = R.book ? { id: R.book.id, page: R.page || 1, opened: R.book.opened || Date.now() } : null;
   const saveDone = releaseBook({ keepVisual: true });
   closePanel(); hidePops(); setTool('testo');
   $('#ink-bar').classList.remove('is-on'); $('#btn-ink').classList.remove('is-on');
   show('library');
-  const started = performance.now();
-  saveDone.finally(() => {
+  if (closed) {
+    const entry = includedBooks.find(b => b.id === closed.id) || books.find(b => b.id === closed.id);
+    if (entry) { entry.page = closed.page; entry.opened = closed.opened; }
+  }
+  const wait = prefersReducedMotion() ? 0 : 195;
+  flipBackTimer = setTimeout(() => {
+    flipBackTimer = 0;
     if (!$('#library').classList.contains('is-active')) return;
-    const wait = prefersReducedMotion() ? 0 : Math.max(0, 190 - (performance.now() - started));
-    flipBackTimer = setTimeout(() => {
-      flipBackTimer = 0;
-      if (!$('#library').classList.contains('is-active')) return;
-      loadLibrary({ flip: true, highlightId: closedId }).then(() =>
-        window.dispatchEvent(new Event('scaffale:idle-check')));
-    }, wait);
-  });
+    renderGrid({ flip: true, highlightId: closed?.id || null });
+    saveDone.finally(() => window.dispatchEvent(new Event('scaffale:idle-check')));
+  }, wait);
 };
 $('#btn-notes').onclick = () => openPanel('notes');
 $('#btn-search').onclick = () => openPanel('search');
