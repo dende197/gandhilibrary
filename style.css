@@ -108,6 +108,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .card-offline:active{transform:scale(.9)}
 .card-offline.is-done{background:rgba(40,167,69,.9)}
 .card-offline.is-busy{background:var(--accent);padding:0 8px}
+.card-offline.is-queued{background:rgba(83,107,102,.85);padding:0 8px;letter-spacing:1px}
 .card h3{margin:0;font-size:14px;font-weight:500;line-height:1.3;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card p{margin:0;font-size:12.5px;color:var(--ink-3)}

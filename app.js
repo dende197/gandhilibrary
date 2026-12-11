@@ -119,7 +119,11 @@ const OfflineBooks = (() => {
   }
   const has = id => ready.has(id);
   const hasHd = id => hdReady.has(id);
+  const isBusy = id => active.has(id);
   const progress = id => active.get(id)?.pct ?? null;
+  const isQueued = id => !!active.get(id)?.queued;
+  const queue = [];
+  let draining = false;
 
   async function saveHdBlob(cache, hdUrl, canvas) {
     const blob = await encodeHdBlob(canvas);
@@ -150,13 +154,18 @@ const OfflineBooks = (() => {
   }
 
   function paintButton(btn, id) {
-    const pct = progress(id), done = has(id), hd = hasHd(id);
+    const pct = progress(id), queued = isQueued(id), done = has(id), hd = hasHd(id);
     btn.classList.toggle('is-busy', pct !== null);
-    btn.classList.toggle('is-done', done && hd && pct === null);
+    btn.classList.toggle('is-queued', queued);
+    btn.classList.toggle('is-done', done && hd && pct === null && !queued);
     if (pct !== null) {
       btn.textContent = `${pct}%`;
       btn.title = 'Annulla download offline';
       btn.setAttribute('aria-label', `Download ${pct}%, tocca per annullare`);
+    } else if (queued) {
+      btn.textContent = '⋯';
+      btn.title = 'In coda (tocca per annullare)';
+      btn.setAttribute('aria-label', 'In coda per il download, tocca per annullare');
     } else if (done && hd) {
       btn.innerHTML = DONE_SVG;
       btn.title = 'Disponibile offline (tocca per gestire)';
@@ -176,6 +185,12 @@ const OfflineBooks = (() => {
   function cancel(id) {
     const job = active.get(id);
     if (job) { job.controller.abort(); active.delete(id); updateCardUI(id); }
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].b.id === id) {
+        const [item] = queue.splice(i, 1);
+        item.resolve();
+      }
+    }
   }
 
   async function remove(id) {
@@ -188,17 +203,26 @@ const OfflineBooks = (() => {
     toast('Download offline rimosso');
   }
 
-  async function download(b) {
-    if (!('caches' in window) || !b.prepared) {
-      toast('Download offline non supportato su questo browser');
-      return;
+  function yieldForUi(budgetStart) {
+    const busy = !document.hidden && (openingBook || screenAnimations.length > 0 || readerBusy());
+    if (busy) return new Promise(r => setTimeout(r, 90)).then(() => performance.now());
+    if (document.hidden) {
+      return (performance.now() - budgetStart >= 24)
+        ? new Promise(r => setTimeout(r, 4)).then(() => performance.now())
+        : Promise.resolve(budgetStart);
     }
-    if (active.has(b.id)) { cancel(b.id); toast('Download annullato'); return; }
-    const controller = new AbortController();
-    active.set(b.id, { controller, pct: 0 });
+    if (performance.now() - budgetStart >= 8) {
+      return new Promise(r => requestAnimationFrame(r)).then(() => performance.now());
+    }
+    return Promise.resolve(budgetStart);
+  }
+
+  async function runDownload(b, controller) {
+    const jobEntry = active.get(b.id);
+    if (jobEntry) { jobEntry.queued = false; jobEntry.pct = 0; }
     updateCardUI(b.id);
     toast(`Scarico ${b.title} offline…`);
-    const workers = [], activeDocs = new Set();
+    let pdfWorker = null, docTask = null;
     try {
       await navigator.storage?.persist?.().catch(() => {});
       const base = new URL(b.prepared, location.href);
@@ -234,12 +258,11 @@ const OfflineBooks = (() => {
             setPct(Math.min(25, Math.round((doneCount / Math.max(1, urls.length)) * 25)));
           }
         };
-        await Promise.all(Array.from({ length: Math.min(6, pendingUrls.length) }, netWorker));
+        await Promise.all(Array.from({ length: Math.min(4, pendingUrls.length) }, netWorker));
       } else {
         setPct(25);
       }
 
-      // Render cached PDF sections in parallel directly from ArrayBuffer (zero SW/Range roundtrips).
       const hdUrlFor = p => new URL(`hd/${String(p).padStart(5, '0')}.jpg`, base).href;
       const sections = manifest.sections || [];
       const startPage = Math.max(1, Math.min(manifest.pages, b.page || 1));
@@ -261,92 +284,122 @@ const OfflineBooks = (() => {
       }
 
       if (pendingSections.length) {
-        const workerTotal = Math.min(pendingSections.length, (navigator.hardwareConcurrency || 4) >= 6 ? 3 : 2);
-        let secCursor = 0, lastPaint = 0;
-        const hdWorker = async () => {
-          const pdfWorker = new pdfjsLib.PDFWorker();
-          workers.push(pdfWorker);
-          const pool = [makeHdCanvas(), makeHdCanvas()];
-          let poolIdx = 0, pendingWrite = null;
-          try {
-            while (secCursor < pendingSections.length) {
-              if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-              const sec = pendingSections[secCursor++];
-              const secRes = await cache.match(new URL(sec.url, base).href);
-              if (!secRes) throw new Error('Sezione PDF mancante');
-              const buf = await secRes.arrayBuffer();
-              if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-              const docTask = pdfjsLib.getDocument({ data: buf, worker: pdfWorker, isEvalSupported: false });
-              activeDocs.add(docTask);
-              try {
-                const secDoc = await docTask.promise;
-                for (let offset = 0; offset < sec.count; offset++) {
-                  if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-                  const p = sec.first + offset;
-                  const hdUrl = hdUrlFor(p);
-                  if (existingUrls.has(hdUrl)) continue;
-                  const page = await secDoc.getPage(offset + 1);
-                  const cvs = pool[poolIdx++ & 1];
-                  try {
-                    const baseVp = page.getViewport({ scale: 1 });
-                    const scale = Math.min(880 / baseVp.width, Math.sqrt(1150000 / (baseVp.width * baseVp.height)), 2.0);
-                    const vp = page.getViewport({ scale });
-                    cvs.width = Math.max(1, Math.floor(vp.width));
-                    cvs.height = Math.max(1, Math.floor(vp.height));
-                    const ctx = cvs.getContext('2d', { alpha: false });
-                    ctx.fillStyle = '#fff';
-                    ctx.fillRect(0, 0, cvs.width, cvs.height);
-                    await page.render({ canvasContext: ctx, viewport: vp }).promise;
-                  } finally { page.cleanup(); }
-                  if (pendingWrite) await pendingWrite;
-                  pendingWrite = (async () => {
-                    const blob = await encodeHdBlob(cvs);
-                    if (blob && !controller.signal.aborted) {
-                      await cache.put(hdUrl, new Response(blob, {
-                        headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(blob.size) }
-                      }));
-                      existingUrls.add(hdUrl);
-                    }
-                    hdDone++;
-                    const now = performance.now();
-                    if (now - lastPaint > 120) {
-                      lastPaint = now;
-                      setPct(Math.min(99, 25 + Math.round((hdDone / manifest.pages) * 75)));
-                    }
-                  })();
-                }
-              } finally {
-                activeDocs.delete(docTask);
-                await docTask.destroy().catch(() => {});
+        pdfWorker = new pdfjsLib.PDFWorker();
+        const pool = [makeHdCanvas(), makeHdCanvas()];
+        let poolIdx = 0, pendingWrite = null, lastPaint = 0, budgetStart = performance.now();
+        try {
+          for (const sec of pendingSections) {
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            const secRes = await cache.match(new URL(sec.url, base).href);
+            if (!secRes) throw new Error('Sezione PDF mancante');
+            const buf = await secRes.arrayBuffer();
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            docTask = pdfjsLib.getDocument({ data: buf, worker: pdfWorker, isEvalSupported: false });
+            try {
+              const secDoc = await docTask.promise;
+              for (let offset = 0; offset < sec.count; offset++) {
+                if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                budgetStart = await yieldForUi(budgetStart);
+                if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                const p = sec.first + offset;
+                const hdUrl = hdUrlFor(p);
+                if (existingUrls.has(hdUrl)) continue;
+                const page = await secDoc.getPage(offset + 1);
+                const cvs = pool[poolIdx++ & 1];
+                try {
+                  const baseVp = page.getViewport({ scale: 1 });
+                  const scale = Math.min(880 / baseVp.width, Math.sqrt(1150000 / (baseVp.width * baseVp.height)), 2.0);
+                  const vp = page.getViewport({ scale });
+                  cvs.width = Math.max(1, Math.floor(vp.width));
+                  cvs.height = Math.max(1, Math.floor(vp.height));
+                  const ctx = cvs.getContext('2d', { alpha: false });
+                  ctx.fillStyle = '#fff';
+                  ctx.fillRect(0, 0, cvs.width, cvs.height);
+                  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                } finally { page.cleanup(); }
+                if (pendingWrite) await pendingWrite;
+                pendingWrite = (async () => {
+                  const blob = await encodeHdBlob(cvs);
+                  if (blob && !controller.signal.aborted) {
+                    await cache.put(hdUrl, new Response(blob, {
+                      headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(blob.size) }
+                    }));
+                    existingUrls.add(hdUrl);
+                  }
+                  hdDone++;
+                  const now = performance.now();
+                  if (now - lastPaint > 120) {
+                    lastPaint = now;
+                    setPct(Math.min(99, 25 + Math.round((hdDone / manifest.pages) * 75)));
+                  }
+                })();
               }
+            } finally {
+              await docTask.destroy().catch(() => {});
+              docTask = null;
             }
-            if (pendingWrite) await pendingWrite;
-          } finally {
-            for (const c of pool) { c.width = 0; c.height = 0; }
-            pdfWorker.destroy();
           }
-        };
-        await Promise.all(Array.from({ length: workerTotal }, hdWorker));
+          if (pendingWrite) await pendingWrite;
+        } finally {
+          for (const c of pool) { c.width = 0; c.height = 0; }
+          pdfWorker.destroy(); pdfWorker = null;
+        }
       }
 
       await cache.put(new URL('hd/ready.json', base).href, new Response('1', { headers: { 'Content-Type': 'text/plain' } }));
-      active.delete(b.id);
+      if (active.get(b.id)?.controller === controller) active.delete(b.id);
       ready.add(b.id);
       hdReady.add(b.id);
       updateCardUI(b.id);
-      renderGrid();
+      const subEl = document.querySelector(`.card[data-book-id="${CSS.escape(b.id)}"] p`);
+      if (subEl) {
+        const baseSub = b.pages ? `${b.page || 1} di ${b.pages}` : (b.subject || 'PDF');
+        subEl.textContent = `${baseSub} · Offline`;
+      }
       toast(`${b.title} pronto offline`);
     } catch (err) {
-      for (const d of activeDocs) d.destroy().catch(() => {});
-      for (const w of workers) w.destroy();
-      active.delete(b.id);
+      await docTask?.destroy().catch(() => {});
+      pdfWorker?.destroy();
+      if (active.get(b.id)?.controller === controller) active.delete(b.id);
       if (!ready.has(b.id)) await caches.delete(keyFor(b.id)).catch(() => {});
       updateCardUI(b.id);
       if (!isCancellation(err)) toast(`Errore durante il download di ${b.title}`);
     }
   }
 
-  return { sync, has, hasHd, progress, paintButton, download, remove, cancel, cacheHdFromPage };
+  async function drainQueue() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (queue.length) {
+        const item = queue.shift();
+        if (item.controller.signal.aborted) { item.resolve(); continue; }
+        await runDownload(item.b, item.controller);
+        item.resolve();
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
+  function download(b) {
+    if (!('caches' in window) || !b.prepared) {
+      toast('Download offline non supportato su questo browser');
+      return Promise.resolve();
+    }
+    if (active.has(b.id)) { cancel(b.id); toast('Download annullato'); return Promise.resolve(); }
+    const controller = new AbortController();
+    const shouldNotifyQueue = draining || queue.length > 0;
+    active.set(b.id, { controller, pct: null, queued: true });
+    updateCardUI(b.id);
+    if (shouldNotifyQueue) toast(`${b.title} in coda`);
+    return new Promise(resolve => {
+      queue.push({ b, controller, resolve });
+      drainQueue();
+    });
+  }
+
+  return { sync, has, hasHd, isBusy, isQueued, progress, paintButton, download, remove, cancel, cacheHdFromPage };
 })();
 
 async function loadLibrary(opts = {}){
@@ -514,7 +567,7 @@ function openBookSheet(b){
     offBtn.hidden = false;
     $('#as-rename').hidden = true;
     $('#as-delete').hidden = true;
-    if (OfflineBooks.progress(b.id) !== null) {
+    if (OfflineBooks.isBusy(b.id)) {
       offBtn.textContent = 'Annulla download offline';
       offBtn.classList.add('as-danger');
     } else if (OfflineBooks.has(b.id)) {
@@ -535,7 +588,7 @@ $('#as-cancel').onclick = () => $('#book-sheet').classList.remove('is-on');
 $('#as-offline').onclick = async () => {
   const b = sheetBook; $('#book-sheet').classList.remove('is-on');
   if (!b) return;
-  if (OfflineBooks.progress(b.id) !== null) { OfflineBooks.cancel(b.id); toast('Download annullato'); }
+  if (OfflineBooks.isBusy(b.id)) { OfflineBooks.cancel(b.id); toast('Download annullato'); }
   else if (OfflineBooks.has(b.id)) await trackOfflineOperation(() => OfflineBooks.remove(b.id));
   else await trackOfflineOperation(() => OfflineBooks.download(b));
 };
