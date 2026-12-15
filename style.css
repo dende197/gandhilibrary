@@ -161,7 +161,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .ink-layer .hl{mix-blend-mode:multiply;opacity:.42;stroke-linecap:butt}
 @media (prefers-color-scheme:dark){.ink-layer .hl{mix-blend-mode:screen;opacity:.3}}
 .drawing .mark{pointer-events:none}
-.finger-draw .text-layer{pointer-events:none}
+.drawing .text-layer,.finger-draw .text-layer{pointer-events:none;-webkit-user-select:none;user-select:none}
+.drawing .page-wrap,.drawing #stage{-webkit-user-select:none;user-select:none}
+.drawing .page-wrap{cursor:crosshair;touch-action:none}
 .erasing .page-wrap{cursor:crosshair}
 
 /* ---------- Fogli appunti affiancati ---------- */
@@ -188,6 +190,18 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   font-size:11px;font-weight:600;letter-spacing:.02em;color:rgba(22,22,26,.42);
   text-transform:uppercase;
 }
+.note-page-editor{
+  position:absolute;inset:0;width:100%;height:100%;z-index:2;
+  padding:40px 28px 36px;border:0;margin:0;outline:none;resize:none;
+  background:transparent;color:#1c1c1e;caret-color:var(--accent);
+  font:400 17px/28px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;
+  letter-spacing:-0.01em;overflow:auto;-webkit-overflow-scrolling:touch;
+  touch-action:pan-y;-webkit-user-select:text;user-select:text;
+}
+.note-page-wrap.note-type-lined .note-page-editor{padding:25px 28px 36px 68px}
+.note-page-editor::placeholder{color:rgba(28,28,30,.36)}
+.drawing .note-page-editor{pointer-events:none;-webkit-user-select:none;user-select:none}
+.typing-notes .note-page-wrap{cursor:text}
 
 .note-pages-pop{
   position:absolute;top:calc(var(--safe-t) + 58px);right:14px;z-index:35;
@@ -327,8 +341,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .size[data-s="0"] i{height:2px}.size[data-s="1"] i{height:4px}.size[data-s="2"] i{height:7px}
 .size.is-on{background:var(--fill)}
 .size.is-on i{background:var(--ink)}
-.ink-bar[data-tool="testo"] .ink-colors,.ink-bar[data-tool="erase"] .ink-colors,
-.ink-bar[data-tool="testo"] .ink-sizes,.ink-bar[data-tool="erase"] .ink-sizes{opacity:.32;pointer-events:none}
+.ink-bar[data-tool="testo"] .ink-colors,.ink-bar[data-tool="erase"] .ink-colors,.ink-bar[data-tool="type"] .ink-colors,
+.ink-bar[data-tool="testo"] .ink-sizes,.ink-bar[data-tool="erase"] .ink-sizes,.ink-bar[data-tool="type"] .ink-sizes{opacity:.32;pointer-events:none}
 
 /* ---------- Popover ---------- */
 .pop{

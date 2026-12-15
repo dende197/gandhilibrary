@@ -1021,7 +1021,7 @@ async function openBook(id, sourceCard = null){
 
     const marksInkPromise = Promise.all([DB.byBook(id), DB.byBook(id, 'ink')]);
     const included=includedBooks.find(b=>b.id===id),saved=await DB.get('bookMeta',id);
-    let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed}:saved;
+    let b=included?{...included,page:saved?.page||1,pageOffset:saved?.pageOffset,chapters:saved?.chapters,indexReviewed:saved?.indexReviewed,notePages:saved?.notePages,showNotePages:saved?.showNotePages}:saved;
     if(!b || version!==openingVersion){if(version===openingVersion){openingBook=false;openingId=null;}return;}
     if (!previewBook) prepareReaderStatus(b, cardSrc);
     if(!b.included)b=await DB.prepareLocal(b);
@@ -1314,15 +1314,36 @@ function renderNotePages(pages = computePages(R.page)){
       const tag = document.createElement('div');
       tag.className = 'note-page-tag';
       tag.textContent = `Appunti · pag. ${printedPage(bookPage)}${sheets.length > 1 ? ` (${j + 1})` : ''}`;
+      const editor = document.createElement('textarea');
+      editor.className = 'note-page-editor';
+      editor.value = sheet.text || '';
+      editor.placeholder = 'Scrivi qui con la tastiera…';
+      editor.spellcheck = true;
+      editor.setAttribute('aria-label', `Testo appunti pagina ${printedPage(bookPage)}`);
+      let saveT = 0;
+      const persistNoteText = () => {
+        clearTimeout(saveT);
+        sheet.text = editor.value;
+        if (R.book && isLocalBook()) DB.put('bookMeta', bookMetadata(R.book)).catch(() => {});
+      };
+      editor.addEventListener('input', () => {
+        sheet.text = editor.value;
+        clearTimeout(saveT);
+        saveT = setTimeout(persistNoteText, 300);
+      });
+      editor.addEventListener('blur', persistNoteText);
+      editor.addEventListener('keydown', e => {
+        if (e.key === 'Escape') editor.blur();
+      });
       const ink = document.createElementNS(SVGNS, 'svg');
       ink.setAttribute('class', 'ink-layer');
       ink.setAttribute('xmlns', SVGNS);
       ink.setAttribute('width', w);
       ink.setAttribute('height', h);
       ink.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      wrap.append(tag, ink);
+      wrap.append(tag, editor, ink);
 
-      const noteSlot = { wrap, ink, page: `note:${sheet.id}`, isNote: true, text: null, view: null };
+      const noteSlot = { wrap, ink, editor, sheet, page: `note:${sheet.id}`, isNote: true, text: null, view: null };
       wrap.addEventListener('pointerdown', e => inkDown(e, noteSlot));
       wrap.addEventListener('pointermove', e => inkMove(e, noteSlot));
       wrap.addEventListener('pointerup', inkUp);
@@ -1345,11 +1366,11 @@ async function addNotePage(type){
   R.book.notePages[key] ||= [];
   R.book.notePages[key].push({ id: `np_${uid()}`, type });
   R.book.showNotePages = true;
-  await DB.put('bookMeta', bookMetadata(R.book));
   renderNotePages();
   resetView(true);
   updateNotePagesUI();
   toast(`Foglio (${NOTE_LABELS[type] || 'Bianca'}) aggiunto`);
+  await DB.put('bookMeta', bookMetadata(R.book));
 }
 
 async function deleteNotePage(bookPage, sheetId){
@@ -1370,10 +1391,10 @@ async function deleteNotePage(bookPage, sheetId){
 async function toggleShowNotePages(show){
   if (!R.book || !isLocalBook()) return;
   R.book.showNotePages = !!show;
-  await DB.put('bookMeta', bookMetadata(R.book));
   renderNotePages();
   resetView(false);
   updateNotePagesUI();
+  await DB.put('bookMeta', bookMetadata(R.book));
 }
 
 $('#btn-note-pages').onclick = e => {
@@ -1576,19 +1597,28 @@ function straighten(pts){
   return max < 0.008 ? [[x0,y0,pts[0][2]], [x1,y1,pts[pts.length-1][2]]] : pts;
 }
 
-let live = null, liveSlot = null, erasing = false;
+let live = null, liveSlot = null, erasing = false, lastPencilHint = 0;
 const isDrawTool = () => R.tool === 'hl' || R.tool === 'pen';
 
 function inkDown(e, slot){
   if (pageTurning || live || erasing || pinch || !slot.page) return;
   stopMotion();stopSharpen();
+  if (R.tool === 'type') return;
   if (R.tool === 'testo'){
     if (e.pointerType !== 'pen') return;
     setTool(slot.isNote ? 'pen' : 'hl');
     $('#ink-bar').classList.add('is-on');
     $('#btn-ink').classList.add('is-on');
   }
-  if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+  if (e.target?.closest?.('.note-page-editor') && e.pointerType !== 'pen' && !isDrawTool() && R.tool !== 'erase') return;
+  if (R.pencilOnly && e.pointerType !== 'pen' && e.pointerType !== 'mouse'){
+    if ((isDrawTool() || R.tool === 'erase') && (!lastPencilHint || performance.now() - lastPencilHint > 4000)){
+      lastPencilHint = performance.now();
+      toast('Modalità solo Apple Pencil · tocca l’icona matita a destra per disegnare col dito');
+    }
+    return;
+  }
+  if (document.activeElement?.classList?.contains('note-page-editor')) document.activeElement.blur();
   if(R.tool==='hl' && !slot.isNote && slot.view?.textState!=='ready'){
     e.preventDefault();toast(slot.view?.textState==='error'?'Testo non disponibile in questa pagina':'Il testo si sta preparando, riprova tra un istante');return;
   }
@@ -1648,7 +1678,7 @@ function inkMove(e, slot){
   for (const ev of evts){
     const x = ev.clientX - live.box.left, y = ev.clientY - live.box.top;
     const last = live.px[live.px.length-1];
-    if (last && Math.hypot(x-last[0], y-last[1]) < 0.7) continue;
+    if (last && Math.hypot(x-last[0], y-last[1]) < 0.35) continue;
     live.px.push([x,y]);
     live.pts.push([clamp(x/live.box.width,0,1),clamp(y/live.box.height,0,1),ev.pressure || .5]);
     if(live.tool==='hl' && !slot.isNote) collectTextHits(slot);
@@ -1745,7 +1775,8 @@ async function inkUndo(){
 }
 
 function updateFingerDrawClass(){
-  $('#reader').classList.toggle('finger-draw', R.tool !== 'testo' && !R.pencilOnly);
+  const drawing = R.tool === 'hl' || R.tool === 'pen' || R.tool === 'erase';
+  $('#reader').classList.toggle('finger-draw', drawing && !R.pencilOnly);
 }
 
 function syncInkColorSelection(){
@@ -1775,9 +1806,33 @@ function setTool(t){
   }
   document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.classList.toggle('is-on', b.dataset.tool === t));
   $('#ink-bar').dataset.tool = t;
-  $('#reader').classList.toggle('drawing', t !== 'testo');
+  const drawing = t === 'hl' || t === 'pen' || t === 'erase';
+  $('#reader').classList.toggle('drawing', drawing);
+  $('#reader').classList.toggle('typing-notes', t === 'type');
   $('#reader').classList.toggle('erasing', t === 'erase');
+  if (drawing && document.activeElement?.classList?.contains('note-page-editor')) document.activeElement.blur();
   updateFingerDrawClass();
+}
+
+function activateKeyboardNotes(){
+  setTool('type');
+  if (!R.book || !isLocalBook()){
+    toast('Scarica il libro offline dallo Scaffale per scrivere sui fogli appunti');
+    return;
+  }
+  let pendingSave = null;
+  if (!R.book.showNotePages || !NOTE_SLOTS.length){
+    const sheets = R.book.notePages?.[String(R.page)] || [];
+    if (sheets.length && !R.book.showNotePages) pendingSave = toggleShowNotePages(true);
+    else pendingSave = addNotePage('lined');
+  }
+  const target = NOTE_SLOTS[0]?.editor;
+  if (target){
+    target.focus({ preventScroll: true });
+    const len = target.value.length;
+    target.setSelectionRange?.(len, len);
+  }
+  return pendingSave;
 }
 
 /* --------- note --------- */
@@ -2037,6 +2092,7 @@ $('#library-scroll').addEventListener('scroll', () => {
 }, { passive:true });
 
 $('#btn-back').onclick = () => {
+  if (document.activeElement?.classList?.contains('note-page-editor')) document.activeElement.blur();
   clearTimeout(flipBackTimer); flipBackTimer = 0;
   const closed = R.book ? { id: R.book.id, page: R.page || 1, opened: R.book.opened || Date.now() } : null;
   const saveDone = releaseBook({ keepVisual: true });
@@ -2137,7 +2193,11 @@ $('#btn-ink').onclick = e => {
   if (!on) setTool('testo');
   else if (R.tool === 'testo') setTool('hl');
 };
-document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => { hidePops(); setTool(b.dataset.tool); });
+document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => {
+  hidePops();
+  if (b.dataset.tool === 'type') activateKeyboardNotes();
+  else setTool(b.dataset.tool);
+});
 $('#ink-bar').querySelectorAll('.ink-colors .swatch[data-c]').forEach(b => b.onclick = () => {
   hidePops();
   R.color = b.dataset.c;
@@ -2246,10 +2306,23 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape'){ closePanel(); hidePops(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); inkUndo(); }
   if ((e.metaKey || e.ctrlKey) && e.key === 'f'){ e.preventDefault(); openPanel('search'); }
-  if (e.key === '1') setTool('testo');
+  if (e.key === '1') activateKeyboardNotes();
   if (e.key === '2') setTool('hl');
   if (e.key === '3') setTool('pen');
   if (e.key === '4') setTool('erase');
+  if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')){
+    e.preventDefault();
+    const rect = $('#stage').getBoundingClientRect();
+    zoomAt(R.zoom * 1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === '-'){
+    e.preventDefault();
+    const rect = $('#stage').getBoundingClientRect();
+    zoomAt(R.zoom / 1.2, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    clampWheelCamera(true);
+    layoutZoom();
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === '0'){ e.preventDefault(); resetView(true); }
 });
 
 /* A persistent camera: touch release never changes the coordinate system.
@@ -2324,10 +2397,30 @@ function resetView(resetZoom=true){
   camera.y=16;
   layoutZoom();scheduleSharpen();
 }
+const MIN_ZOOM = 0.35, MAX_ZOOM = 4;
+function spreadPanBounds(){
+  const stage = $('#stage'), spread = $('#spread');
+  const stageW = stage.clientWidth, stageH = stage.clientHeight;
+  const sw = spread.offsetWidth * R.zoom, sh = spread.offsetHeight * R.zoom;
+  const minX = sw <= stageW ? (stageW - sw) / 2 : stageW - sw - 24;
+  const maxX = sw <= stageW ? (stageW - sw) / 2 : 24;
+  const minY = sh <= stageH ? 16 : Math.min(16, stageH - sh - 90);
+  const maxY = 16;
+  return { stageW, stageH, sw, sh, minX, maxX, minY, maxY };
+}
+function clampWheelCamera(centerWhenFit = false){
+  const b = spreadPanBounds();
+  if (b.sw <= b.stageW + 2){
+    if (centerWhenFit) camera.x = (b.stageW - b.sw) / 2;
+  } else {
+    camera.x = clamp(camera.x, b.minX, b.maxX);
+  }
+  camera.y = clamp(camera.y, b.minY, b.maxY);
+}
 function zoomAt(z,x,y,anchor){
   const rect=$('#stage').getBoundingClientRect();
   const point=anchor || {x:(x-rect.left-camera.x)/R.zoom,y:(y-rect.top-camera.y)/R.zoom};
-  R.zoom=clamp(z,.5,4);
+  R.zoom=clamp(z,MIN_ZOOM,MAX_ZOOM);
   camera.x=x-rect.left-point.x*R.zoom;
   camera.y=y-rect.top-point.y*R.zoom;
   layoutZoom();scheduleSharpen();
@@ -2413,13 +2506,16 @@ $('#stage').addEventListener('touchstart',e=>{
     pinch={d0:Math.max(1,touchDist(a,b)),zoom0:R.zoom,left:rect.left,top:rect.top,
       anchor:{x:(x-rect.left-camera.x)/R.zoom,y:(y-rect.top-camera.y)/R.zoom}};
     window.getSelection().removeAllRanges();hidePops();
-  }else if(e.touches.length===1 && !pinch) beginPan(e.touches[0]);
+  }else if(e.touches.length===1 && !pinch){
+    if(e.target?.closest?.('.note-page-editor') && document.activeElement===e.target) return;
+    beginPan(e.touches[0]);
+  }
 },{passive:false});
 $('#stage').addEventListener('touchmove',e=>{
   if(live || erasing){e.preventDefault();return;}
   if(pinch && e.touches.length===2){
     e.preventDefault();const [a,b]=e.touches;
-    R.zoom=clamp(pinch.zoom0*touchDist(a,b)/pinch.d0,.5,4);
+    R.zoom=clamp(pinch.zoom0*touchDist(a,b)/pinch.d0,MIN_ZOOM,MAX_ZOOM);
     camera.x=(a.clientX+b.clientX)/2-pinch.left-pinch.anchor.x*R.zoom;
     camera.y=(a.clientY+b.clientY)/2-pinch.top-pinch.anchor.y*R.zoom;
     paintCamera();
@@ -2463,21 +2559,63 @@ for(const type of ['touchend','touchcancel']) $('#stage').addEventListener(type,
     scheduleSharpen();
   }
 },{passive:true});
+let gestureZoom = null;
+document.addEventListener('gesturestart', e => {
+  if ($('#reader').classList.contains('is-active')) e.preventDefault();
+}, { passive: false });
+$('#stage').addEventListener('gesturestart', e => {
+  if (!R.doc) return;
+  e.preventDefault();
+  stopMotion(); stopSharpen();
+  const rect = $('#stage').getBoundingClientRect();
+  const x = (Number.isFinite(e.clientX) && e.clientX > 0 ? e.clientX : rect.left + rect.width / 2) - rect.left;
+  const y = (Number.isFinite(e.clientY) && e.clientY > 0 ? e.clientY : rect.top + rect.height / 2) - rect.top;
+  gestureZoom = { zoom0: R.zoom, x, y, ax: (x - camera.x) / R.zoom, ay: (y - camera.y) / R.zoom };
+}, { passive: false });
+$('#stage').addEventListener('gesturechange', e => {
+  if (!R.doc || !gestureZoom) return;
+  e.preventDefault();
+  stopMotion(); stopSharpen(); wheelBusyUntil = performance.now() + 220;
+  const prevZoom = R.zoom;
+  R.zoom = clamp(gestureZoom.zoom0 * (e.scale || 1), MIN_ZOOM, MAX_ZOOM);
+  camera.x = gestureZoom.x - gestureZoom.ax * R.zoom;
+  camera.y = gestureZoom.y - gestureZoom.ay * R.zoom;
+  if (R.zoom < prevZoom) clampWheelCamera(true);
+  paintCamera();
+}, { passive: false });
+for (const type of ['gestureend', 'gesturecancel']){
+  $('#stage').addEventListener(type, e => {
+    if (!gestureZoom) return;
+    e.preventDefault();
+    gestureZoom = null;
+    cancelAnimationFrame(zoomFrame); zoomFrame = 0;
+    layoutZoom(); scheduleSharpen();
+  }, { passive: false });
+}
 $('#stage').addEventListener('wheel',e=>{
   if(!R.doc || live) return;
   e.preventDefault();stopMotion();stopSharpen();wheelBusyUntil=performance.now()+220;
-  if(e.ctrlKey){
+  const unit=e.deltaMode===1?16:e.deltaMode===2?$('#stage').clientHeight:1;
+  if(e.ctrlKey || e.metaKey){
     const rect=$('#stage').getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
     const ax=(x-camera.x)/R.zoom,ay=(y-camera.y)/R.zoom;
-    R.zoom=clamp(R.zoom*Math.exp(-e.deltaY*.01),.5,4);
+    const prevZoom=R.zoom;
+    const step=clamp(-e.deltaY*unit*0.008,-0.35,0.35);
+    R.zoom=clamp(R.zoom*Math.exp(step),MIN_ZOOM,MAX_ZOOM);
     camera.x=x-ax*R.zoom;camera.y=y-ay*R.zoom;
+    if(R.zoom<prevZoom) clampWheelCamera(true);
   }else{
-    const unit=e.deltaMode===1?16:e.deltaMode===2?$('#stage').clientHeight:1;
-    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)*1.25){
+    const b=spreadPanBounds();
+    const dx=e.deltaX*unit,dy=e.deltaY*unit;
+    const canPanX=b.sw>b.stageW+4;
+    if(!canPanX && Math.abs(dx)>Math.abs(dy)*1.25){
       clearTimeout(wheelEnd);wheelEnd=setTimeout(()=>{wheelSwipe=0;wheelTurned=false;},220);
-      wheelSwipe+=e.deltaX*unit;
+      wheelSwipe+=dx;
       if(!wheelTurned && Math.abs(wheelSwipe)>90){wheelTurned=true;stepPage(wheelSwipe>0?1:-1);}
-    }else verticalMove(-e.deltaY*unit,{min:Math.min(16,$('#stage').clientHeight-$('#spread').offsetHeight*R.zoom-90),max:16});
+    }else{
+      if(canPanX) camera.x=clamp(camera.x-dx,b.minX,b.maxX);
+      verticalMove(-dy,{min:b.minY,max:b.maxY});
+    }
   }
   paintCamera();scheduleSharpen();
 },{passive:false});
