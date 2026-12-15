@@ -1101,6 +1101,8 @@ function debouncedSave(){
   }, 800);
 }
 async function renderSpread(n, preserve = false, turn = 0){
+  if (document.activeElement?.classList?.contains('note-page-editor')) document.activeElement.blur();
+  const prevPage = R.page;
   cancelAnimationFrame(turnFrame);turnFrame=0;
   stopMotion();
   const oldWidth = $('#spread').offsetWidth;
@@ -1118,6 +1120,11 @@ async function renderSpread(n, preserve = false, turn = 0){
   targetPage = n;
   const pages = computePages(n);
   R.page = pages[0];
+  if (R.tool === 'type' && R.page !== prevPage){
+    setTool('testo');
+    $('#ink-bar')?.classList.remove('is-on');
+    $('#btn-ink')?.classList.remove('is-on');
+  }
   const twoUp = pages[1] != null;
   PageStore.protect(pages,twoUp);
   updatePageUI(n);
@@ -1353,6 +1360,9 @@ function renderNotePages(pages = computePages(R.page)){
       NOTE_SLOTS.push(noteSlot);
       drawInkFor(noteSlot);
     }
+  }
+  if (R.tool === 'type' && !NOTE_SLOTS.length){
+    setTool($('#ink-bar')?.classList.contains('is-on') ? 'hl' : 'testo');
   }
 }
 
@@ -2191,7 +2201,7 @@ $('#btn-ink').onclick = e => {
   const on = $('#ink-bar').classList.toggle('is-on');
   $('#btn-ink').classList.toggle('is-on', on);
   if (!on) setTool('testo');
-  else if (R.tool === 'testo') setTool('hl');
+  else if (R.tool === 'testo' || (R.tool === 'type' && !NOTE_SLOTS.length)) setTool('hl');
 };
 document.querySelectorAll('.ink-tool[data-tool]').forEach(b => b.onclick = () => {
   hidePops();

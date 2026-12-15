@@ -168,7 +168,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
 /* ---------- Fogli appunti affiancati ---------- */
 .note-page-wrap{
-  background:#fffdf8;border:1px solid rgba(0,0,0,.08);
+  background:#fffdf8;border:1px solid rgba(0,0,0,.08);overflow:hidden;
 }
 .note-page-wrap.note-type-lined{
   background-color:#fffdf8;
@@ -182,23 +182,33 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   background-image:
     linear-gradient(rgba(80,130,200,.18) 1px, transparent 1px),
     linear-gradient(90deg, rgba(80,130,200,.18) 1px, transparent 1px);
-  background-size:20px 20px;
+  background-size:24px 24px;
 }
 .note-page-wrap.note-type-blank{background:#fffdf8}
 .note-page-tag{
-  position:absolute;top:8px;left:12px;z-index:1;pointer-events:none;
+  position:absolute;top:20px;left:36px;z-index:1;pointer-events:none;
   font-size:11px;font-weight:600;letter-spacing:.02em;color:rgba(22,22,26,.42);
   text-transform:uppercase;
 }
+.note-page-wrap.note-type-lined .note-page-tag{left:68px}
+.note-page-wrap.note-type-grid .note-page-tag{left:48px}
 .note-page-editor{
   position:absolute;inset:0;width:100%;height:100%;z-index:2;
-  padding:40px 28px 36px;border:0;margin:0;outline:none;resize:none;
+  padding:52px 36px 40px 36px;border:0;margin:0;outline:none;resize:none;
   background:transparent;color:#1c1c1e;caret-color:var(--accent);
-  font:400 17px/28px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;
-  letter-spacing:-0.01em;overflow:auto;-webkit-overflow-scrolling:touch;
+  font:400 16.5px/28px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;
+  letter-spacing:-0.01em;overflow-x:hidden;overflow-y:auto;
+  overflow-wrap:break-word;word-wrap:break-word;-webkit-overflow-scrolling:touch;
   touch-action:pan-y;-webkit-user-select:text;user-select:text;
 }
-.note-page-wrap.note-type-lined .note-page-editor{padding:25px 28px 36px 68px}
+.note-page-wrap.note-type-lined .note-page-editor{
+  padding:58px 36px 40px 68px;
+  font-size:16.5px;line-height:28px;
+}
+.note-page-wrap.note-type-grid .note-page-editor{
+  padding:53px 48px 48px 48px;
+  font-size:15px;line-height:24px;
+}
 .note-page-editor::placeholder{color:rgba(28,28,30,.36)}
 .drawing .note-page-editor{pointer-events:none;-webkit-user-select:none;user-select:none}
 .typing-notes .note-page-wrap{cursor:text}
