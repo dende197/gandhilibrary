@@ -192,13 +192,13 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   touch-action:pan-y;-webkit-user-select:text;user-select:text;
 }
 .note-page-wrap.note-type-lined .note-page-editor{
-  padding:58px 36px 40px 68px;
+  padding:56px 36px 40px 68px;
   font-size:16.5px;line-height:28px;
   background-image:repeating-linear-gradient(180deg, transparent 0, transparent 27px, rgba(80,130,200,.22) 27px, rgba(80,130,200,.22) 28px);
   background-position:0 23px;background-attachment:local;
 }
 .note-page-wrap.note-type-grid .note-page-editor{
-  padding:55px 48px 48px 50px;
+  padding:53px 48px 48px 50px;
   font-size:15px;line-height:24px;
   background-image:
     linear-gradient(to bottom, transparent 23px, rgba(80,130,200,.18) 23px, rgba(80,130,200,.18) 24px),
